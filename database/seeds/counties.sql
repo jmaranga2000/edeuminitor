@@ -1,0 +1,3 @@
+-- Intentionally contains no geography records.
+-- Import only from a government-approved and licensed county/sub-county/ward source.
+-- Record the source name and version on every imported record; never manufacture boundary data.

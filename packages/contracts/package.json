@@ -1,0 +1,21 @@
+{
+  "name": "@edumonitor/contracts",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "zod": "^3.23.8"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "tsx --test src/schemas/school.test.ts src/schemas/integration.test.ts src/schemas/monitoring.test.ts src/schemas/ingestion.test.ts"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.3",
+    "tsx": "^4.19.0",
+    "@types/node": "^20.17.0"
+  }
+}

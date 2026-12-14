@@ -1,0 +1,27 @@
+{
+  "name": "@edumonitor/event-ingestion-worker",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "node dist/main.js",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "tsx --test src/event-worker.test.ts"
+  },
+  "dependencies": {
+    "@edumonitor/contracts": "workspace:*",
+    "@edumonitor/database": "workspace:*",
+    "@edumonitor/messaging": "workspace:*",
+    "amqplib": "^0.10.9",
+    "pg": "^8.13.1"
+  },
+  "devDependencies": {
+    "@types/amqplib": "^0.10.7",
+    "@types/node": "^20.17.0",
+    "@types/pg": "^8.11.10",
+    "tsx": "^4.19.0",
+    "typescript": "^5.8.3"
+  }
+}

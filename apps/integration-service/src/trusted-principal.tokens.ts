@@ -1,0 +1,2 @@
+export const REDIS_CLIENT = "EDUMONITOR_REDIS_CLIENT";
+
