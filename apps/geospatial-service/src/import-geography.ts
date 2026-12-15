@@ -1,4 +1,4 @@
-import "dotenv/config";
+import "../../../scripts/load-env.js";
 import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";

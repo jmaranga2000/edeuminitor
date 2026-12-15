@@ -1,4 +1,4 @@
-import "dotenv/config";
+import "./load-env.js";
 import { closeMongo, connectMongo, ensureMongoIndexes, GovernmentUserModel } from "@edumonitor/database";
 
 async function migrate(): Promise<void> {

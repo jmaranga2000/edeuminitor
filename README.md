@@ -12,12 +12,14 @@ The API monolith uses MongoDB through Mongoose for government identity, school r
 
 ~~~sh
 npm ci
+npm run infra:up
 npm run db:seed
-npm run auth:bootstrap-admin
 npm run dev
 ~~~
 
-Before bootstrapping the first administrator, set BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_NAME in the process environment. The command prints a one-time password. The account must choose a new password and enroll an authenticator at first sign-in. Start local infrastructure with npm run infra:up; set EDUMONITOR_BACKGROUND_WORKERS=true when RabbitMQ is available and the in-process event consumer should start.
+Copy .env.example to .env.local before seeding. In development, SEED_LOGIN_ACCOUNTS=true creates local accounts for the national administrator, education officer, finance officer, data analyst, auditor, and integration administrator. The seed command generates a different random temporary password for every new account and prints each password once. Save the output securely; all accounts require a password change at first sign-in, and administrator roles also require authenticator enrollment. Re-running the seed does not reset existing passwords or roles. Regional accounts are not seeded until approved geography is imported.
+
+Set a private AUTH_ENCRYPTION_KEY before enrolling administrator authenticators. Generate it with openssl rand -hex 32. For a controlled environment where local seeded accounts are disabled, set SEED_LOGIN_ACCOUNTS=false, seed roles with npm run db:seed:roles, then use BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_NAME with npm run auth:bootstrap-admin. Start local infrastructure with npm run infra:up; set EDUMONITOR_BACKGROUND_WORKERS=true when RabbitMQ is available and the in-process event consumer should start.
 
 The default workspace commands run and build only the portal and the monolith API:
 

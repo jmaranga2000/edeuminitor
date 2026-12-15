@@ -1,4 +1,4 @@
-import "dotenv/config";
+import "../../../scripts/load-env.js";
 import { closeMongo, connectMongo, ensureMongoIndexes, GovernmentRoleModel } from "./index.js";
 
 const roles = [

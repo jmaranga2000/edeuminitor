@@ -4,19 +4,15 @@ Government portal access uses EduMonitor-managed accounts, opaque Redis sessions
 
 ## User provisioning
 
-There is no public registration endpoint. Seed permissions and roles, then bootstrap the first national administrator:
+There is no public registration endpoint. For local development, copy .env.example to .env with NODE_ENV=development and SEED_LOGIN_ACCOUNTS=true, then run:
 
 ~~~sh
 npm run db:seed
 ~~~
 
-Set BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_NAME in the environment, then run:
+The seed creates role definitions and invited national-scope demo users for the administrator, education officer, finance officer, analyst, auditor, and integration administrator roles. It generates a unique random temporary password for each new account and prints each only once. All seeded accounts must change their password at first sign-in; national and integration administrators must also enroll an authenticator. Re-running the seed leaves existing accounts and passwords unchanged. Do not use these demo users outside development or test; the seed refuses to create them in other environments and blocks remote MongoDB targets unless ALLOW_REMOTE_LOGIN_SEED=true is explicitly set.
 
-~~~sh
-npm run auth:bootstrap-admin
-~~~
-
-The command creates a national-scope invited account and prints a random temporary password once. The user must set a personal password and enroll an authenticator before accessing the portal. The command refuses to run when a local national administrator account already has a password.
+For controlled environments, set SEED_LOGIN_ACCOUNTS=false. Seed roles with npm run db:seed:roles, set BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_NAME, and run npm run auth:bootstrap-admin. The command creates a national-scope invited account and prints a random temporary password once. The user must set a personal password and enroll an authenticator before accessing the portal. The command refuses to run when a local national administrator account already has a password.
 
 Administrators with users.manage can provision accounts through POST /v1/admin/users. The request contains email, display name, role codes, and geographic scopes. The response includes a one-time temporary password; deliver it to the user through an approved secure channel. New accounts must change that password on first sign-in. POST /v1/admin/users/{id}/reset-password issues a replacement one-time password and invalidates existing sessions. Access changes also increment the account session version.
 

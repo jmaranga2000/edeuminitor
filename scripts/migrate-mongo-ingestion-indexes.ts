@@ -1,4 +1,4 @@
-import "dotenv/config";
+import "./load-env.js";
 import { closeMongo, connectMongo, ensureMongoIndexes } from "@edumonitor/database";
 import { FeeStructureModel } from "@edumonitor/database";
 

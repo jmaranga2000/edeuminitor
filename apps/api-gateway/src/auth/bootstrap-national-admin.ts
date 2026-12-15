@@ -1,4 +1,4 @@
-import "dotenv/config";
+import "../../../../scripts/load-env.js";
 import { closeMongo, connectMongo, ensureMongoIndexes, AuditLogModel, GovernmentRoleModel, GovernmentUserModel } from "@edumonitor/database";
 import { generateTemporaryPassword, hashPassword } from "./password.js";
 

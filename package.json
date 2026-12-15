@@ -16,11 +16,13 @@
     "db:migrate": "tsx packages/database/src/migrate.ts",
     "infra:up": "docker compose -f infrastructure/docker/compose.yaml up -d",
     "infra:down": "docker compose -f infrastructure/docker/compose.yaml down",
-    "db:seed": "tsx packages/database/src/seed.ts",
+    "db:seed": "tsx scripts/validate-development-seed-target.ts && npm run db:seed:roles && npm run auth:seed-development-users",
     "db:migrate-mongo-ingestion-indexes": "tsx scripts/migrate-mongo-ingestion-indexes.ts",
     "db:migrate-integration-data": "tsx scripts/migrate-integration-data.ts",
     "auth:bootstrap-admin": "tsx apps/api-gateway/src/auth/bootstrap-national-admin.ts",
-    "db:migrate-government-users-local-auth": "tsx scripts/migrate-government-users-to-local-auth.ts"
+    "db:migrate-government-users-local-auth": "tsx scripts/migrate-government-users-to-local-auth.ts",
+    "db:seed:roles": "tsx packages/database/src/seed.ts",
+    "auth:seed-development-users": "tsx apps/api-gateway/src/auth/seed-development-users.ts"
   },
   "devDependencies": {
     "turbo": "^2.5.0",
