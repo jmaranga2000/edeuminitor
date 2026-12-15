@@ -8,8 +8,6 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from "@nestjs/common";
-import { Inject } from "@nestjs/common";
-import type { RedisClientType } from "redis";
 import { importPKCS8, SignJWT } from "jose";
 import {
   AuditLogModel,
@@ -20,6 +18,7 @@ import {
   SyncLogModel,
   WebhookEndpointModel,
   withMongoTransaction,
+  consumeMongoRateLimit,
 } from "@edumonitor/database";
 import {
   GovernmentPrincipalSchema,
@@ -34,7 +33,6 @@ import {
 } from "@edumonitor/contracts";
 import { encryptWebhookSecret } from "@edumonitor/security";
 import { requestPinnedChallenge, publicHttpsEndpoint } from "./callback-security.js";
-import { REDIS_CLIENT } from "./trusted-principal.tokens.js";
 
 type RequestMetadata = { sourceIp: string; userAgent: string };
 type SchoolRow = {
@@ -135,7 +133,7 @@ function ensurePrincipal(value: unknown): GovernmentPrincipal {
 
 @Injectable()
 export class IntegrationService {
-  constructor(@Inject(REDIS_CLIENT) private readonly redis: RedisClientType) {}
+  constructor() {}
 
   async issueClientCredentials(authorization: string | undefined, form: unknown, requestIp: string) {
     await this.rateLimit("integration:token-rate:" + digest(requestIp || "unknown"), 30, 60);
@@ -451,10 +449,7 @@ export class IntegrationService {
   }
 
   private async rateLimit(key: string, limit: number, seconds: number): Promise<void> {
-    const count = Number(await this.redis.eval(
-      "local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],ARGV[1]) end; return n",
-      { keys: [key], arguments: [String(seconds)] },
-    ));
+    const count = await consumeMongoRateLimit(key, limit, seconds);
     if (count > limit) throw new ForbiddenException("rate_limit_exceeded");
   }
 

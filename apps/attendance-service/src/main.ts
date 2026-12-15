@@ -11,7 +11,7 @@ async function bootstrap(): Promise<void> {
   await ensureMongoIndexes();
   const app = await NestFactory.create(AppModule, { bufferLogs: true });
   app.setGlobalPrefix("v1");
-  app.use(trustedPrincipalMiddleware(app.get("EDUMONITOR_REDIS_CLIENT"), "attendance"));
+  app.use(trustedPrincipalMiddleware("attendance"));
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
   app.enableShutdownHooks();
   app.getHttpAdapter().getInstance().on("close", () => { void mongo.close(); });

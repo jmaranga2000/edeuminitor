@@ -19,6 +19,10 @@ export {
   FinanceSummaryModel,
   ReconciliationModel,
   GovernmentUserModel,
+  GovernmentSessionModel,
+  PendingMfaEnrollmentModel,
+  AuthRateLimitModel,
+  InternalJtiModel,
   GovernmentRoleModel,
   SchoolIntegrationModel,
   IntegrationCredentialRotationModel,
@@ -32,6 +36,7 @@ export {
   AuditLogModel,
 } from "./models.js";
 export { ensureMongoIndexes } from "./mongo-indexes.js";
+export { consumeMongoRateLimit, consumeMongoInternalJti } from "./auth-state.js";
 export { geographyScopeMongoFilter } from "./geography-scope.js";
 export { enqueueMongoOutboxEvent, type MongoOutboxEventInput } from "./outbox.js";
 

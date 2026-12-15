@@ -1,5 +1,6 @@
-import { CanActivate, ExecutionContext, ForbiddenException, Inject, Injectable, HttpException, HttpStatus, SetMetadata, ServiceUnavailableException, UnauthorizedException } from "@nestjs/common";
+import { CanActivate, ExecutionContext, ForbiddenException, Injectable, HttpException, HttpStatus, SetMetadata, ServiceUnavailableException, UnauthorizedException } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
+import { consumeMongoRateLimit } from "@edumonitor/database";
 import { verifyMachineAccessToken, type MachineIntegrationPrincipal } from "./machine-token.js";
 
 const REQUIRED_MACHINE_SCOPE = "edumonitor:required-machine-scope";
@@ -10,11 +11,10 @@ type MachineRequest = {
   machinePrincipal?: MachineIntegrationPrincipal;
 };
 
-type RedisRateLimitClient = { eval(script: string, options: { keys: string[]; arguments: string[] }): Promise<unknown> };
 
 @Injectable()
 export class MachineTokenGuard implements CanActivate {
-  constructor(private readonly reflector: Reflector, @Inject("EDUMONITOR_REDIS_CLIENT") private readonly redis: RedisRateLimitClient) {}
+  constructor(private readonly reflector: Reflector) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const scope = this.reflector.getAllAndOverride<string>(REQUIRED_MACHINE_SCOPE, [context.getHandler(), context.getClass()]);
@@ -30,15 +30,12 @@ export class MachineTokenGuard implements CanActivate {
       if (error instanceof Error && error.message.includes("required scope")) throw new ForbiddenException("The integration token does not grant this operation.");
       throw new UnauthorizedException("The integration token is invalid or expired.");
     }
-    let count: number;
-    try {
-      count = Number(await this.redis.eval(
-        "local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],ARGV[1]) end; return n",
-        { keys: ["integration:ingestion-rate:" + principal.integrationId], arguments: ["60"] },
-      ));
-    } catch { throw new ServiceUnavailableException("Integration ingestion rate limiting is temporarily unavailable."); }
     const configuredLimit = Number(process.env.INTEGRATION_INGESTION_RATE_LIMIT ?? 120);
     const limit = Number.isSafeInteger(configuredLimit) && configuredLimit >= 1 && configuredLimit <= 100_000 ? configuredLimit : 120;
+    let count: number;
+    try {
+      count = await consumeMongoRateLimit("integration:ingestion-rate:" + principal.integrationId, limit, 60);
+    } catch { throw new ServiceUnavailableException("Integration ingestion rate limiting is temporarily unavailable."); }
     if (!Number.isFinite(count) || count > limit) throw new HttpException("Integration ingestion rate limit exceeded.", HttpStatus.TOO_MANY_REQUESTS);
     request.machinePrincipal = principal;
     return true;

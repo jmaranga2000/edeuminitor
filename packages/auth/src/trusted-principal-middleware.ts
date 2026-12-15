@@ -1,5 +1,5 @@
 import { UnauthorizedException } from "@nestjs/common";
-import { consumeInternalJti, type ReplayStore } from "./replay-protection.js";
+import { consumeInternalJti } from "./replay-protection.js";
 import { verifyInternalPrincipal, type InternalServiceAudience } from "./internal-principal.js";
 
 type TrustedRequest = {
@@ -9,7 +9,7 @@ type TrustedRequest = {
 
 type Next = (error?: unknown) => void;
 
-export function trustedPrincipalMiddleware(store: ReplayStore, audience: InternalServiceAudience) {
+export function trustedPrincipalMiddleware(audience: InternalServiceAudience) {
   return (request: TrustedRequest, _response: unknown, next: Next): void => {
     const header = request.header("authorization");
     if (!header) {
@@ -23,7 +23,7 @@ export function trustedPrincipalMiddleware(store: ReplayStore, audience: Interna
     }
     void verifyInternalPrincipal(match[1]!, audience)
       .then(async ({ principal, jti }) => {
-        if (!(await consumeInternalJti(store, audience, jti))) throw new Error("Replayed service identity.");
+        if (!(await consumeInternalJti(audience, jti))) throw new Error("Replayed service identity.");
         request.principal = principal;
         next();
       })

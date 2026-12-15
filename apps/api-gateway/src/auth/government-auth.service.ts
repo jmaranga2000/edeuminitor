@@ -1,14 +1,11 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
 import { ForbiddenException, Injectable, UnauthorizedException } from "@nestjs/common";
-import { Inject } from "@nestjs/common";
-import type { RedisClientType } from "redis";
 import { GovernmentPrincipalSchema, type GovernmentPrincipal } from "@edumonitor/auth";
-import { AuditLogModel, GovernmentUserModel } from "@edumonitor/database";
+import { AuditLogModel, GovernmentSessionModel, GovernmentUserModel, PendingMfaEnrollmentModel, consumeMongoRateLimit } from "@edumonitor/database";
 import { verifyPassword, hashPassword } from "./password.js";
 import { assertTotpEncryptionKeyConfigured, createTotpSecret, decryptTotpSecret, encryptTotpSecret, hashMfaSessionKey, totpProvisioningUri, verifyTotp } from "./totp.js";
 
-export const REDIS_CLIENT = "EDUMONITOR_REDIS_CLIENT";
 const IDLE_TTL_SECONDS = 30 * 60;
 const ABSOLUTE_TTL_SECONDS = 8 * 60 * 60;
 const MFA_ENROLLMENT_TTL_SECONDS = 10 * 60;
@@ -81,9 +78,7 @@ function normalizedEmail(email: string): string {
 
 @Injectable()
 export class GovernmentAuthService {
-  constructor(
-    @Inject(REDIS_CLIENT) private readonly redis: RedisClientType,
-  ) {}
+  constructor() {}
 
   async login(
     emailInput: string,
@@ -191,7 +186,7 @@ export class GovernmentAuthService {
     ).exec();
     if (update.modifiedCount !== 1) throw new UnauthorizedException("Sign in again to continue.");
 
-    await this.redis.del(current.key);
+    await GovernmentSessionModel.deleteOne({ _id: current.key }).exec();
     const mfaVerified = current.session.mfaVerified;
     const created = await this.createSession(current.session.userId, newVersion, mfaVerified, false);
     await this.writeAudit(current.session.userId, "auth.password.change", "government_user", current.session.userId, "SUCCESS", {}, requestIp, userAgent);
@@ -212,7 +207,11 @@ export class GovernmentAuthService {
     if (!account || account.mfaEnrolled) throw new ForbiddenException("An authenticator is already enrolled. Ask an administrator to reset MFA.");
     const secret = createTotpSecret();
     const key = this.mfaEnrollmentKey(current.sessionId);
-    await this.redis.set(key, secret, { EX: MFA_ENROLLMENT_TTL_SECONDS });
+    await PendingMfaEnrollmentModel.findOneAndUpdate(
+      { _id: key },
+      { $set: { secretCiphertext: encryptTotpSecret(secret), expiresAt: new Date(Date.now() + MFA_ENROLLMENT_TTL_SECONDS * 1000) } },
+      { upsert: true },
+    ).exec();
     return {
       secret,
       otpauthUri: totpProvisioningUri(secret, current.email),
@@ -229,8 +228,14 @@ export class GovernmentAuthService {
     const current = await this.resolveSession(sessionId);
     if (!current || current.mustChangePassword) throw new UnauthorizedException("Sign in to continue.");
     const pendingKey = this.mfaEnrollmentKey(current.sessionId);
-    const secret = await this.redis.get(pendingKey);
-    if (!secret) throw new UnauthorizedException("The authenticator setup expired. Start again.");
+    const pending = await PendingMfaEnrollmentModel.findOne({ _id: pendingKey, expiresAt: { $gt: new Date() } }).lean().exec();
+    if (!pending || typeof pending.secretCiphertext !== "string") {
+      await PendingMfaEnrollmentModel.deleteOne({ _id: pendingKey }).exec();
+      throw new UnauthorizedException("The authenticator setup expired. Start again.");
+    }
+    let secret: string;
+    try { secret = decryptTotpSecret(pending.secretCiphertext); }
+    catch { throw new UnauthorizedException("The authenticator setup is unavailable. Start again."); }
     await this.rateLimit("auth:mfa-enrollment:" + hash(current.principal.userId), 10, 900);
     if (!verifyTotp(secret, code)) throw new UnauthorizedException("The authenticator code is incorrect.");
 
@@ -248,9 +253,9 @@ export class GovernmentAuthService {
     ).exec();
     if (update.modifiedCount !== 1) throw new UnauthorizedException("Sign in again to continue.");
 
-    await this.redis.del(pendingKey);
+    await PendingMfaEnrollmentModel.deleteOne({ _id: pendingKey }).exec();
     const key = this.sessionKey(current.sessionId);
-    await this.redis.del(key);
+    await GovernmentSessionModel.deleteOne({ _id: key }).exec();
     const created = await this.createSession(current.principal.userId, newVersion, true, false);
     await this.writeAudit(current.principal.userId, "auth.mfa.enroll", "government_user", current.principal.userId, "SUCCESS", {}, requestIp, userAgent);
     return { ...created, expiresIn: this.idleTtl };
@@ -263,18 +268,21 @@ export class GovernmentAuthService {
     const now = Date.now();
     const remaining = this.absoluteTtl - Math.floor((now - session.createdAt) / 1000);
     if (remaining <= 0) {
-      await this.redis.del(key);
+      await GovernmentSessionModel.deleteOne({ _id: key }).exec();
       return null;
     }
     const account = await this.loadAccountById(session.userId);
     if (!account || account.sessionVersion !== session.sessionVersion || account.principal.roleCodes.includes("PLATFORM_ADMIN")) {
-      await this.redis.del(key);
+      await GovernmentSessionModel.deleteOne({ _id: key }).exec();
       return null;
     }
     const mustChangePassword = session.mustChangePassword || account.mustChangePassword;
     const mfaRequired = isAdminRole(account.principal.roleCodes) && !session.mfaVerified;
     const mfaSetupRequired = isAdminRole(account.principal.roleCodes) && !account.mfaEnrolled;
-    await this.redis.expire(key, Math.min(this.idleTtl, remaining));
+    await GovernmentSessionModel.updateOne(
+      { _id: key },
+      { $set: { expiresAt: new Date(now + Math.min(this.idleTtl, remaining) * 1000) } },
+    ).exec();
     return {
       principal: account.principal,
       csrfToken: session.csrfToken,
@@ -291,7 +299,7 @@ export class GovernmentAuthService {
 
   async logout(sessionId: string | undefined): Promise<void> {
     const stored = await this.readSession(sessionId);
-    if (stored) await this.redis.del(stored.key);
+    if (stored) await GovernmentSessionModel.deleteOne({ _id: stored.key }).exec();
   }
 
   async hasValidCsrf(sessionId: string | undefined, cookieToken: string | undefined, headerToken: string | undefined): Promise<boolean> {
@@ -327,22 +335,25 @@ export class GovernmentAuthService {
       mfaVerified,
       mustChangePassword,
     };
-    await this.redis.set(this.sessionKey(sessionId), JSON.stringify(session), { EX: this.idleTtl, NX: true });
+    await GovernmentSessionModel.create({
+      _id: this.sessionKey(sessionId),
+      payload: session,
+      expiresAt: new Date(Date.now() + this.idleTtl * 1000),
+    });
     return { sessionId, csrfToken };
   }
 
   private async readSession(sessionId: string | undefined): Promise<{ key: string; session: GovernmentSession } | null> {
     if (!sessionId || !/^[A-Za-z0-9_-]{43}$/.test(sessionId)) return null;
     const key = this.sessionKey(sessionId);
-    const raw = await this.redis.get(key);
-    if (!raw) return null;
-    let session: GovernmentSession;
-    try {
-      session = JSON.parse(raw) as GovernmentSession;
-    } catch {
-      await this.redis.del(key);
+    const stored = await GovernmentSessionModel.findOne({ _id: key, expiresAt: { $gt: new Date() } }).lean().exec();
+    if (!stored) return null;
+    const payload = stored.payload;
+    if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
+      await GovernmentSessionModel.deleteOne({ _id: key }).exec();
       return null;
     }
+    const session = payload as GovernmentSession;
     if (
       typeof session.userId !== "string" ||
       !Number.isSafeInteger(session.sessionVersion) ||
@@ -351,17 +362,14 @@ export class GovernmentAuthService {
       typeof session.mfaVerified !== "boolean" ||
       typeof session.mustChangePassword !== "boolean"
     ) {
-      await this.redis.del(key);
+      await GovernmentSessionModel.deleteOne({ _id: key }).exec();
       return null;
     }
     return { key, session };
   }
 
   private async rateLimit(key: string, limit: number, seconds: number): Promise<void> {
-    const count = Number(await this.redis.eval(
-      "local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],ARGV[1]) end; return n",
-      { keys: [key], arguments: [String(seconds)] },
-    ));
+    const count = await consumeMongoRateLimit(key, limit, seconds);
     if (count > limit) throw new ForbiddenException("Too many authentication attempts. Try again later.");
   }
 

@@ -4,14 +4,14 @@ import { ValidationPipe } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { trustedPrincipalMiddleware } from "@edumonitor/auth";
 import { AppModule } from "./app.module.js";
-import { closeMongo, connectMongo } from "@edumonitor/database";
-import { REDIS_CLIENT } from "./trusted-principal.tokens.js";
+import { closeMongo, connectMongo, ensureMongoIndexes } from "@edumonitor/database";
 
 async function bootstrap(): Promise<void> {
   await connectMongo("edumonitor-integration-service");
+  await ensureMongoIndexes();
   const app = await NestFactory.create(AppModule, { bufferLogs: true });
   app.setGlobalPrefix("v1");
-  app.use(trustedPrincipalMiddleware(app.get(REDIS_CLIENT), "integration-service"));
+  app.use(trustedPrincipalMiddleware("integration-service"));
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
   app.enableShutdownHooks();
   const port = Number(process.env.PORT ?? 4103);

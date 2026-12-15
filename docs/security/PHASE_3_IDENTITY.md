@@ -36,4 +36,4 @@ School integration clients continue to use their separate OAuth 2.0 client-crede
 
 ## Environment
 
-Set GOVERNMENT_PORTAL_ORIGIN, SESSION_COOKIE_SECURE=true for HTTPS deployments, SESSION_IDLE_TTL_SECONDS, SESSION_ABSOLUTE_TTL_SECONDS, AUTH_ENCRYPTION_KEY, REDIS_URL, and MONGODB_URI. Use TLS for the portal/API, private Redis and MongoDB networking, and production secret management. Never place a real encryption key or temporary password in source control.
+Set GOVERNMENT_PORTAL_ORIGIN, SESSION_COOKIE_SECURE=true for HTTPS deployments, SESSION_IDLE_TTL_SECONDS, SESSION_ABSOLUTE_TTL_SECONDS, AUTH_ENCRYPTION_KEY, and MONGODB_URI. Auth sessions, rate limits, and internal-token replay protection use MongoDB, so Redis is optional. Use TLS for the portal/API, private MongoDB networking, and production secret management. Never place a real encryption key or temporary password in source control.

@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "import-geography": "tsx src/import-geography.ts"
+    "import-geography": "node --import tsx --import ../../scripts/load-env.ts src/import-geography.ts"
   },
   "dependencies": {
     "@edumonitor/auth": "*",

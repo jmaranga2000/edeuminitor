@@ -2,7 +2,7 @@
 
 1. Install dependencies with npm ci.
 2. Copy the root .env.example to .env.local. Keep NODE_ENV=development and SEED_LOGIN_ACCOUNTS=true for local seeded accounts.
-3. Copy apps/api-gateway/.env.example to apps/api-gateway/.env and set its MONGODB_URI, REDIS_URL, and private AUTH_ENCRYPTION_KEY. The API Gateway dev command loads this workspace-local file.
+3. Copy apps/api-gateway/.env.example to apps/api-gateway/.env and set its MONGODB_URI and private AUTH_ENCRYPTION_KEY. Redis is optional; authentication state is persisted in MongoDB. The API Gateway dev command loads this workspace-local file.
 4. Generate the key with openssl rand -hex 32. Keep the same key in the API process that enrolls MFA.
 5. Start MongoDB, Redis, and RabbitMQ with npm run infra:up.
 6. Run npm run db:seed. It seeds roles and creates local invited accounts with random temporary passwords, printed once in the terminal. Save them securely.

@@ -17,7 +17,7 @@ The portal rewrites `/api/v1/*` requests to `API_GATEWAY_URL/v1/*`. On Vercel, a
 - Framework: NestJS
 - Include workspace source outside the Root Directory for `packages/*`.
 - Set `GOVERNMENT_PORTAL_ORIGIN` to the portal deployment's exact HTTPS origin, with no trailing slash.
-- Configure `MONGODB_URI` for the intended database and `REDIS_URL` for a Redis service reachable from Vercel.
+- Configure `MONGODB_URI` for the intended database. Redis is optional and not needed by the API services.
 - Set `SESSION_COOKIE_SECURE=true` for HTTPS.
 - Set `AUTH_ENCRYPTION_KEY` as a private 32-byte key encoded as 64 hex characters. Use a deployment-specific secret; do not copy the local development key.
 

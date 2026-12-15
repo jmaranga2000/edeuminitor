@@ -1,9 +1,8 @@
 import { UnauthorizedException } from "@nestjs/common";
 import type { NextFunction, Request, Response } from "express";
 import { consumeInternalJti, verifyInternalPrincipal } from "@edumonitor/auth";
-import type { RedisClientType } from "redis";
 
-export function trustedPrincipalMiddleware(redis: RedisClientType) {
+export function trustedPrincipalMiddleware() {
   return (request: Request, _response: Response, next: NextFunction): void => {
     const header = request.header("authorization");
     if (!header) { next(); return; }
@@ -11,7 +10,7 @@ export function trustedPrincipalMiddleware(redis: RedisClientType) {
     if (!match) { next(new UnauthorizedException("Invalid service identity.")); return; }
     void verifyInternalPrincipal(match[1]!, "geospatial")
       .then(async ({ principal, jti }) => {
-        if (!(await consumeInternalJti(redis, "geospatial", jti))) throw new Error("Replayed service identity.");
+        if (!(await consumeInternalJti("geospatial", jti))) throw new Error("Replayed service identity.");
         (request as Request & { principal?: unknown }).principal = principal;
         next();
       })

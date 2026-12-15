@@ -622,6 +622,37 @@ const OutboxSchema: Schema = new Schema({
 OutboxSchema.index({ status: 1, nextAttemptAt: 1, createdAt: 1 });
 export const EventOutboxModel = model("EventOutbox", OutboxSchema);
 
+const GovernmentSessionSchema: Schema = new Schema({
+  _id: { type: String, required: true },
+  payload: { type: Schema.Types.Mixed, required: true },
+  expiresAt: { type: Date, required: true },
+}, { versionKey: false });
+GovernmentSessionSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+export const GovernmentSessionModel = model("GovernmentSession", GovernmentSessionSchema);
+
+const PendingMfaEnrollmentSchema: Schema = new Schema({
+  _id: { type: String, required: true },
+  secretCiphertext: { type: String, required: true },
+  expiresAt: { type: Date, required: true },
+}, { versionKey: false });
+PendingMfaEnrollmentSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+export const PendingMfaEnrollmentModel = model("PendingMfaEnrollment", PendingMfaEnrollmentSchema);
+
+const AuthRateLimitSchema: Schema = new Schema({
+  _id: { type: String, required: true },
+  count: { type: Number, min: 0, required: true },
+  expiresAt: { type: Date, required: true },
+}, { versionKey: false });
+AuthRateLimitSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+export const AuthRateLimitModel = model("AuthRateLimit", AuthRateLimitSchema);
+
+const InternalJtiSchema: Schema = new Schema({
+  _id: { type: String, required: true },
+  expiresAt: { type: Date, required: true },
+}, { versionKey: false });
+InternalJtiSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+export const InternalJtiModel = model("InternalJti", InternalJtiSchema);
+
 const AuditSchema: Schema = new Schema({
   _id: { type: String, default: uuid },
   actorUserId: { type: String, default: null },

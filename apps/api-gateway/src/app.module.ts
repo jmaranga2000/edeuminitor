@@ -1,6 +1,5 @@
 import { Module } from "@nestjs/common";
 import { APP_GUARD } from "@nestjs/core";
-import { createClient } from "redis";
 import { GovernmentPrincipalGuard, MachineTokenGuard } from "@edumonitor/auth";
 import { AttendanceController, AttendanceIngestionController } from "../../attendance-service/src/attendance.controller.js";
 import { AttendanceService } from "../../attendance-service/src/attendance.service.js";
@@ -17,7 +16,7 @@ import { GeospatialService } from "../../geospatial-service/src/geospatial.servi
 import { StaffController, StaffIngestionController } from "../../staff-service/src/staff.controller.js";
 import { StaffService } from "../../staff-service/src/staff.service.js";
 import { AuthController } from "./auth/auth.controller.js";
-import { GovernmentAuthService, REDIS_CLIENT } from "./auth/government-auth.service.js";
+import { GovernmentAuthService } from "./auth/government-auth.service.js";
 import { HealthController } from "./health/health.controller.js";
 import { AdminUsersController } from "./admin-users.controller.js";
 import { AdminUsersService } from "./admin-users.service.js";
@@ -44,18 +43,6 @@ const controllers = [
 @Module({
   controllers,
   providers: [
-    {
-      provide: REDIS_CLIENT,
-      useFactory: async () => {
-        const redisUrl = process.env.REDIS_URL;
-        const client = createClient(redisUrl ? { url: redisUrl } : {});
-        client.on("error", (error) => {
-          process.stderr.write("Redis connection error: " + (error instanceof Error ? error.name : "unknown") + "\n");
-        });
-        await client.connect();
-        return client;
-      },
-    },
     GovernmentAuthService,
     AdminUsersService,
     AttendanceService,

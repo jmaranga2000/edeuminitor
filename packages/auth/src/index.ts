@@ -2,7 +2,7 @@ export { GovernmentPrincipalSchema, GeographyScopeSchema, hasPermission, schoolS
 export { canManageSchoolLocation, geographyScopePredicate, type GeographyEntity } from "./geo-scope.js";
 export { GovernmentPrincipalGuard, PublicRoute, RequirePermission } from "./nest-guard.js";
 export { signInternalPrincipal, verifyInternalPrincipal, InternalServiceAudienceSchema, type InternalServiceAudience } from "./internal-principal.js";
-export { consumeInternalJti, type ReplayStore } from "./replay-protection.js";
+export { consumeInternalJti } from "./replay-protection.js";
 export { trustedPrincipalMiddleware } from "./trusted-principal-middleware.js";
 
 
