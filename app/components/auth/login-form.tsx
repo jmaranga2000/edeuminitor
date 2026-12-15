@@ -8,10 +8,19 @@ type LoginResult = {
   mfaSetupRequired?: boolean;
 };
 
-function errorMessage(body: unknown): string {
+function errorMessage(body: unknown, status: number): string {
   if (typeof body === "object" && body !== null && "message" in body) {
     const message = (body as { message?: unknown }).message;
     if (typeof message === "string") return message;
+    if (Array.isArray(message) && message.every((item) => typeof item === "string")) {
+      return message.join(" ");
+    }
+  }
+  if (status >= 500) {
+    return "The sign-in service returned an error (HTTP " + status + "). Check the API Gateway deployment configuration and logs.";
+  }
+  if (status === 404) {
+    return "The sign-in API route was not found. Check the portal's API_GATEWAY_URL setting.";
   }
   return "Sign-in could not be completed. Check your details and try again.";
 }
@@ -41,7 +50,7 @@ export function LoginForm({ returnTo = "/schools" }: { returnTo?: string }) {
       });
       const body: unknown = await response.json().catch(() => null);
       if (!response.ok) {
-        setError(errorMessage(body));
+        setError(errorMessage(body, response.status));
         return;
       }
       const result = body as LoginResult;
