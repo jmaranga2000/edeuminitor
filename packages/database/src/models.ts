@@ -424,6 +424,8 @@ const SchoolIntegrationSchema: Schema = new Schema({
     subCountyId: { type: String, required: true },
     wardId: { type: String, required: true },
   },
+  schoolStatus: { type: String, required: true },
+  approvalStatus: { type: String, required: true },
   systemCode: { type: String, required: true },
   clientId: { type: String, required: true, unique: true },
   credentialHash: { type: String, required: true },
@@ -505,6 +507,40 @@ IngestionReceiptSchema.index({ integrationId: 1, operation: 1, idempotencyKey: 1
 IngestionReceiptSchema.index({ schoolId: 1, createdAt: -1 });
 export const IngestionReceiptModel = model("IngestionReceipt", IngestionReceiptSchema);
 
+const IntegrationDataQualityIssueSchema: Schema = new Schema({
+  _id: { type: String, default: uuid },
+  integrationId: { type: String, required: true },
+  syncLogId: { type: String, default: null },
+  entityType: { type: String, required: true },
+  externalRecordRef: { type: String, default: null },
+  issueCode: { type: String, required: true },
+  severity: { type: String, enum: ["INFO", "WARNING", "ERROR", "CRITICAL"], required: true },
+  details: { type: Schema.Types.Mixed, default: {} },
+  status: { type: String, enum: ["OPEN", "ACKNOWLEDGED", "RESOLVED", "IGNORED"], default: "OPEN" },
+  detectedAt: { type: Date, default: Date.now },
+  resolvedAt: { type: Date, default: null },
+}, timestamps);
+IntegrationDataQualityIssueSchema.index({ integrationId: 1, detectedAt: -1 });
+IntegrationDataQualityIssueSchema.index({ integrationId: 1, detectedAt: -1, status: 1 });
+export const IntegrationDataQualityIssueModel = model("IntegrationDataQualityIssue", IntegrationDataQualityIssueSchema);
+
+const WebhookDeliveryAttemptSchema: Schema = new Schema({
+  _id: { type: String, default: uuid },
+  webhookEndpointId: { type: String, required: true },
+  eventOutboxId: { type: String, required: true },
+  attemptNumber: { type: Number, min: 1, required: true },
+  status: { type: String, enum: ["IN_PROGRESS", "DELIVERED", "FAILED", "RETRY_SCHEDULED", "PERMANENT_FAILURE"], required: true },
+  httpStatus: { type: Number, min: 100, max: 599, default: null },
+  attemptedAt: { type: Date, default: Date.now },
+  completedAt: { type: Date, default: null },
+  responseSummary: { type: String, default: null },
+  nextAttemptAt: { type: Date, default: null },
+}, timestamps);
+WebhookDeliveryAttemptSchema.index({ webhookEndpointId: 1, eventOutboxId: 1, attemptNumber: 1 }, { unique: true });
+WebhookDeliveryAttemptSchema.index({ webhookEndpointId: 1, attemptedAt: -1 });
+WebhookDeliveryAttemptSchema.index({ nextAttemptAt: 1 }, { partialFilterExpression: { status: "RETRY_SCHEDULED" } });
+export const WebhookDeliveryAttemptModel = model("WebhookDeliveryAttempt", WebhookDeliveryAttemptSchema);
+
 const InboxSchema: Schema = new Schema({
   _id: { type: String, default: uuid },
   sourceSystem: { type: String, required: true },
@@ -558,11 +594,14 @@ const AuditSchema: Schema = new Schema({
   resourceType: { type: String, required: true },
   resourceId: { type: String, default: null },
   outcome: { type: String, required: true },
+  requestId: { type: String, default: null },
+  correlationId: { type: String, default: null },
   sourceIp: { type: String, default: null },
   userAgent: { type: String, default: "" },
   details: { type: Schema.Types.Mixed, default: {} },
 }, { ...timestamps, strict: true });
 AuditSchema.index({ createdAt: -1 });
+AuditSchema.index({ requestId: 1 }, { sparse: true });
 AuditSchema.index({ actorUserId: 1, createdAt: -1 });
 AuditSchema.index({ resourceType: 1, resourceId: 1, createdAt: -1 });
 export const AuditLogModel = model("AuditLog", AuditSchema);

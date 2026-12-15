@@ -12,17 +12,17 @@ EduMonitor is an independent government monitoring platform. EduCBE remains inde
 - Workers: event ingestion, aggregation, reconciliation, webhook delivery, report generation, and dead-letter recovery.
 - Shared packages: API/event contracts, database migration support, auth, messaging, security, validation, observability, logger, geo, and testing utilities.
 
-Services may share one PostgreSQL cluster initially, but have isolated schemas and least-privilege roles. Cross-service table writes are prohibited; APIs and events are the boundary.
+Registry, geospatial, identity/migration tooling, and remaining legacy event components use PostgreSQL/PostGIS. The converted monitoring services, government admin persistence, and integration lifecycle use MongoDB; local Compose runs MongoDB as a single-node replica set so transactional ingestion is available. Cross-service writes remain prohibited: each domain service owns its Mongo models, while registry/geospatial APIs remain the boundary for the PostgreSQL-owned records.
 
-## Phase 2 implementation status
+## Current implementation status
 
-Phase 1 established the monorepo, service schemas, local infrastructure, and operator migration tools. Phase 2 adds the school registry and approval workflow, scoped school and geography APIs, and the government registry screens. The gateway routes those APIs through permission guards. OIDC authentication and trusted signed principal propagation between the gateway and services remain Phase 3 work, so protected routes currently fail closed. Geography and school data are empty until the approved source dataset and identity configuration are available.
+Phases 1–4 have source implementations for the monorepo, registry, identity/integration management, and messaging foundations. Phase 5 now adds a versioned machine-client push API for aggregate school monitoring data and MongoDB receipt-based idempotency. Integration and school status/scopes are checked on each write. The API contract is documented, but it is not yet approved by data owners or validated end to end with EduCBE. The source-side outbox, scheduled pull, callback consumer, reconciliation execution, monitoring dashboards, and production deployment remain outstanding. Geography and school records remain empty until approved reference data and identity configuration are available.
 
 ## Data flows
 
 1. A school integration authenticates with OAuth 2.0 Client Credentials and a school-specific client identity.
-2. API requests are validated, authorized for integration scopes, assigned an idempotency key, and written to the owning service inbox/outbox transactionally.
-3. RabbitMQ durable topic messages deliver committed events to projections and workers. Consumers acknowledge only after durable processing; retries and DLQ preserve failures.
+2. The current push endpoints validate the versioned payload and required scope, recheck the live integration and school state, and persist the domain record, receipt, sync log, and health update in one MongoDB transaction.
+3. Source-side transactional outbox publishing, scheduled pull, RabbitMQ projection updates, callback processing, and retry/DLQ integration remain future work; the foundation is not an end-to-end EduCBE connection.
 4. Aggregate projections power dashboards; raw transaction-level finance is restricted separately from summaries.
 5. Reconciliation compares source identifiers and versions and records differences for human review. It never silently replaces source data.
 

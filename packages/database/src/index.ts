@@ -22,6 +22,8 @@ export {
   SchoolIntegrationModel,
   IntegrationCredentialRotationModel,
   WebhookEndpointModel,
+  WebhookDeliveryAttemptModel,
+  IntegrationDataQualityIssueModel,
   SyncLogModel,
   EventInboxModel,
   EventOutboxModel,

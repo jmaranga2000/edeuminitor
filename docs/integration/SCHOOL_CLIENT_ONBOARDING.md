@@ -15,7 +15,7 @@ Integration administrators can perform the same scoped lifecycle from the govern
 
 ## Rotate or revoke
 
-Rotation replaces the only valid client secret and returns the new secret once. Revocation disables new token grants. Existing access tokens expire within 15 minutes. Reissue any approved webhook secret separately when required.
+Rotation replaces the only valid client secret and returns the new secret once. Rotation replaces the stored client-secret verifier and returns the new secret once; already issued access tokens remain valid until expiry. Revocation immediately blocks ingestion because each owning service rechecks the Mongo integration status, and also prevents new token grants. Reissue any approved webhook secret separately when required.
 
 ## Callback registration
 
@@ -25,5 +25,7 @@ Once a callback is active, keep its returned secret in a secret manager. Verify 
 
 ## Current boundary
 
-The client credential and callback registration lifecycle is implemented. School-specific attendance, enrollment, staff, and finance write endpoints will be delivered with their owning service contracts and event-ingestion phases; an issued scope does not create an endpoint that has not yet been built.
+The client credential lifecycle and push ingestion endpoints for attendance, enrollment, staff, staff attendance, fee structures, transactions, and finance summaries are implemented in source. Their strict payloads, idempotency behavior, required scopes, and current limits are documented in `docs/integration/INGESTION_CONTRACT_V1.md`.
+
+The EduCBE source-side outbox/client/mappers, scheduled pull synchronization, callback consumer, and reconciliation execution remain unfinished. The v1 push contract still requires owner approval and has not been validated end to end against an authorized sandbox. MongoDB transactions require the configured replica set.
 

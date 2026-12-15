@@ -542,6 +542,9 @@ importers:
 
   packages/database:
     dependencies:
+      '@edumonitor/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       dotenv:
         specifier: ^16.4.5
         version: 16.6.1

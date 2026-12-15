@@ -1,6 +1,6 @@
 # Project File Manifest
 
-This inventory covers the EduMonitor project and its current Phase 6 additions. No files in the existing EduCBE project were modified. Local secret files and generated build directories are excluded.
+This inventory covers the EduMonitor project and the Phase 5 ingestion additions. No files in the existing EduCBE project were modified. Local secret files and generated build directories are excluded.
 
 - .env.example
 - .github/workflows/ci.yml
@@ -218,3 +218,23 @@ This inventory covers the EduMonitor project and its current Phase 6 additions. 
 - workers/report-generation-worker/package.json
 - workers/webhook-delivery-worker/README.md
 - workers/webhook-delivery-worker/package.json
+
+
+Phase 5 additions:
+- apps/api-gateway/src/ingestion-proxy.controller.ts
+- docs/deployment/INTEGRATION_MONGO_CUTOVER.md
+- docs/integration/INGESTION_CONTRACT_V1.md
+- packages/auth/src/machine-nest-guard.ts
+- packages/auth/src/machine-token.ts
+- packages/contracts/src/schemas/ingestion.ts
+- packages/contracts/src/schemas/ingestion.test.ts
+- packages/database/src/ingestion.ts
+- packages/database/src/ingestion-events.ts
+- packages/database/src/ingestion-events.test.ts
+- packages/database/src/integration-context.ts
+- packages/database/package.json
+- scripts/migrate-integration-data.ts
+- scripts/migrate-mongo-ingestion-indexes.ts
+- workers/event-ingestion-worker/src/event-worker.ts
+- workers/event-ingestion-worker/src/main.ts
+- workers/event-ingestion-worker/README.md

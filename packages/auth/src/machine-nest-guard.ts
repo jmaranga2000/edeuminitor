@@ -37,7 +37,9 @@ export class MachineTokenGuard implements CanActivate {
         { keys: ["integration:ingestion-rate:" + principal.integrationId], arguments: ["60"] },
       ));
     } catch { throw new ServiceUnavailableException("Integration ingestion rate limiting is temporarily unavailable."); }
-    if (!Number.isFinite(count) || count > 120) throw new HttpException("Integration ingestion rate limit exceeded.", HttpStatus.TOO_MANY_REQUESTS);
+    const configuredLimit = Number(process.env.INTEGRATION_INGESTION_RATE_LIMIT ?? 120);
+    const limit = Number.isSafeInteger(configuredLimit) && configuredLimit >= 1 && configuredLimit <= 100_000 ? configuredLimit : 120;
+    if (!Number.isFinite(count) || count > limit) throw new HttpException("Integration ingestion rate limit exceeded.", HttpStatus.TOO_MANY_REQUESTS);
     request.machinePrincipal = principal;
     return true;
   }

@@ -15,7 +15,9 @@
     "db:migrate": "tsx packages/database/src/migrate.ts",
     "infra:up": "docker compose -f infrastructure/docker/compose.yaml up -d",
     "infra:down": "docker compose -f infrastructure/docker/compose.yaml down",
-    "db:seed": "tsx packages/database/src/seed.ts"
+    "db:seed": "tsx packages/database/src/seed.ts",
+    "db:migrate-mongo-ingestion-indexes": "tsx scripts/migrate-mongo-ingestion-indexes.ts",
+    "db:migrate-integration-data": "tsx scripts/migrate-integration-data.ts"
   },
   "devDependencies": {
     "turbo": "^2.5.0",

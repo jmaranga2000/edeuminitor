@@ -4,7 +4,7 @@ EduMonitor is a national education monitoring and reporting platform, separate f
 
 ## Current milestone
 
-Phase 2 implements the school registry foundation: scoped school registration and approval APIs, the root `app/` Next.js registry workspace, county/sub-county/ward browsing, PostGIS school coordinates, and an operator import path for a verified geography snapshot. Geography and school records remain empty until authoritative source data is available. Protected APIs fail closed unless verified OIDC and signed internal principal context are configured.
+Phase 5 adds scoped machine-client ingestion for aggregate attendance, enrollment, staff, fee structures, transactions, and finance summaries. Accepted writes, idempotency receipts, sync logs, integration health, and RabbitMQ outbox events commit together in MongoDB; the worker publishes MongoDB and legacy PostgreSQL outboxes with confirms and retry/dead-letter handling. The root `app/` portal currently covers school registry, geography, and integration management; national/regional monitoring dashboards, the EduCBE source-side adapter and pull sync, and reconciliation execution remain unfinished. No school/geography sample data or successful external integration is fabricated.
 
 ## Requirements
 

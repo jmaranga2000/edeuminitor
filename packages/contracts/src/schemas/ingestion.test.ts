@@ -28,6 +28,19 @@ test("staff counts reject suppressed values reported as zero", () => {
   assert.equal(StaffIngestionSchema.safeParse({ ...base, categories: [{ ...base.categories[0], staffCount: 0 }] }).success, false);
 });
 
+test("enrollment and staff accept empty snapshots when a school has no active records", () => {
+  const enrollment = {
+    idempotencyKey: "enrollment-empty-2026-04-01", sourceSnapshotId: "snapshot-empty-enrollment",
+    academicYearId: "year-2026", asOfDate: "2026-04-01", totalEnrolledCount: 0, grades: [],
+  };
+  const staff = {
+    idempotencyKey: "staff-empty-2026-04-01", sourceSnapshotId: "snapshot-empty-staff",
+    academicYearId: "year-2026", asOfDate: "2026-04-01", categories: [],
+  };
+  assert.equal(EnrollmentIngestionSchema.safeParse(enrollment).success, true);
+  assert.equal(StaffIngestionSchema.safeParse(staff).success, true);
+});
+
 test("fee structures and transactions require decimal strings and stable source identifiers", () => {
   const fee = { idempotencyKey: "fee-v1", sourceRecordId: "fee-2026-g1", academicYearId: "year-2026", code: "G1-T1", name: "Grade 1 Term 1", status: "ACTIVE", effectiveFrom: "2026-01-01", items: [{ itemCode: "TUITION", description: "Tuition", amount: "1200.50" }] };
   assert.equal(FeeStructureIngestionSchema.safeParse(fee).success, true);

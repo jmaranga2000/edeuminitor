@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type mongoose from "mongoose";
-import { IngestionReceiptModel, SchoolIntegrationModel, SchoolModel, SyncLogModel } from "./models.js";
+import { EventOutboxModel, IngestionReceiptModel, SchoolIntegrationModel, SyncLogModel } from "./models.js";
+import { buildIngestionOutboxEvent } from "./ingestion-events.js";
 import { withMongoTransaction } from "./mongo.js";
 
 export type IngestionSchoolContext = {
@@ -73,11 +74,11 @@ export async function withIngestionReceipt(
   try {
     return await withMongoTransaction(async (session) => {
       const duplicate = await IngestionReceiptModel.findOne(filter).session(session).lean().exec();
-      const [activeIntegration, activeSchool] = await Promise.all([
-        SchoolIntegrationModel.findOne({ _id: claims.integrationId, clientId: claims.clientId, schoolId: claims.schoolId, systemCode: claims.systemCode, status: "ACTIVE", scopes: requiredScope }).session(session).lean().exec(),
-        SchoolModel.findOne({ _id: claims.schoolId, status: "ACTIVE", approvalStatus: "APPROVED" }).session(session).lean().exec(),
-      ]);
-      if (!activeIntegration || !activeSchool) throw new IntegrationInactiveError();
+      const activeIntegration = await SchoolIntegrationModel.findOne({
+        _id: claims.integrationId, clientId: claims.clientId, schoolId: claims.schoolId, systemCode: claims.systemCode,
+        status: "ACTIVE", schoolStatus: "ACTIVE", approvalStatus: "APPROVED", scopes: requiredScope,
+      }).session(session).lean().exec();
+      if (!activeIntegration) throw new IntegrationInactiveError();
       if (duplicate) {
         const row = duplicate as Record<string, unknown>;
         if (row.payloadChecksum !== payloadChecksum) throw new IdempotencyConflictError();
@@ -86,9 +87,11 @@ export async function withIngestionReceipt(
       const resource = await work(session);
       const receiptId = randomUUID();
       const completedAt = new Date();
+      const outboxEvent = buildIngestionOutboxEvent(claims, operation, idempotencyKey, payload, resource);
       await IngestionReceiptModel.create([{
         _id: receiptId, ...filter, schoolId: claims.schoolId, payloadChecksum, ...resource,
       }], { session });
+      await EventOutboxModel.create([outboxEvent], { session });
       await SyncLogModel.create([{
         _id: randomUUID(), integrationId: claims.integrationId, direction: "INBOUND", operation,
         status: "SUCCEEDED", startedAt: completedAt, completedAt, recordsReceived: 1, recordsAccepted: 1, recordsRejected: 0,

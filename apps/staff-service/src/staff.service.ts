@@ -37,7 +37,8 @@ export class StaffService {
         return { resourceType: "staff_snapshot", resourceId: String(record._id) };
       });
     } catch (error) {
-      if (error instanceof IdempotencyConflictError || error instanceof IntegrationInactiveError || error instanceof IngestionDuplicateKeyError) throw new ConflictException(error.message);
+      if (error instanceof IntegrationInactiveError) throw new ForbiddenException(error.message);
+      if (error instanceof IdempotencyConflictError || error instanceof IngestionDuplicateKeyError) throw new ConflictException(error.message);
       if (typeof error === "object" && error !== null && "code" in error && (error as { code?: unknown }).code === 11000) throw new ConflictException("The source snapshot ID has already been received with another idempotency key.");
       throw error;
     }

@@ -1,6 +1,6 @@
 # Implementation Progress
 
-Updated: 2026-12-14
+Updated: 2026-12-15
 
 ## Phase 1 — Project foundation
 
@@ -53,9 +53,17 @@ Updated: 2026-12-14
 
 ## Phase 5 — EduCBE integration
 
-- [ ] Add the integration module to EduCBE after the user supplies the EduCBE source repository.
-- [ ] Finalize approved attendance, enrollment, staff, finance, scheduled-fetch, and callback contracts before implementing source-specific adapters.
-- [ ] Validate scheduled fetching and signed callback exchange against an approved EduCBE sandbox.
+- [x] Define strict versioned push contracts for aggregate attendance, enrollment, staff, staff attendance, fee structures, transactions, and finance summaries.
+- [x] Add scope-protected machine-token guards, shared Redis rate limiting, gateway routes, and live integration/school status checks.
+- [x] Persist domain records and idempotency receipts transactionally; reject key reuse with changed payloads and preserve attendance corrections.
+- [x] Enqueue a validated, school-scoped RabbitMQ event in the same MongoDB transaction as each accepted monitoring write.
+- [x] Publish the MongoDB outbox with confirmed delivery, expiring leases, bounded retries, and dead-letter handling in the event worker.
+- [x] Move integration credential, callback, sync-health, and audit persistence from PostgreSQL to the shared MongoDB store.
+- [x] Record accepted inbound syncs and expose finance summaries through the monitoring API.
+- [x] Add an OAuth client, aggregate mappers, an authenticated scheduled route, and a durable retrying snapshot outbox in both authorized source checkouts: MongoDB/Mongoose and PostgreSQL/Mongoose-compatible.
+- [ ] Couple source-domain writes to source outbox records in the same transaction or add CDC; current source publishing is scheduled and eventually consistent.
+- [ ] Approve the data-sharing mapping and validate push ingestion against the registered school integration and authorized sandbox.
+- [ ] Implement EduMonitor-to-source scheduled pulls, signed callback consumption, and financial reconciliation execution.
 
 ## Phase 6 — Monitoring data services
 
@@ -65,13 +73,26 @@ Updated: 2026-12-14
 - [x] Implement protected fee structure, payment transaction, refund, reversal, and reconciliation read APIs.
 - [x] Add shared bounded pagination/date filtering and gateway-to-service signed identity for the four domain services.
 - [x] Convert Phase 6 read services and government gateway authentication/admin persistence to MongoDB/Mongoose.
-- [ ] Implement source-data ingestion, fee/transaction writes, and reconciliation execution after the Phase 5 source contract is approved.
-- [ ] Migrate registry, geospatial, integration, and event-processing application repositories from PostgreSQL to MongoDB before deployment.
+- [x] Add machine-client writes for attendance, enrollment, staff, fee structures, transactions, and finance summaries.
+- [ ] Implement financial reconciliation execution and review/resolution flows.
+- [ ] Migrate registry, geospatial, and remaining event-processing application repositories from PostgreSQL to MongoDB before deployment.
 - [ ] Connect service APIs to provisioned runtime environments and validate against MongoDB.
+
+## Phase 7 — Government portal
+
+- [x] Implement the government sign-in shell, school registry, geography browser, and integration management screens.
+- [ ] Build national, county, sub-county, school, attendance, enrollment, staff, finance, map, and reporting dashboards on validated API data.
+- [ ] Complete user-facing empty/loading/error states and role-specific dashboard navigation for all monitoring modules.
+
+## Phase 8 — Production readiness
+
+- [ ] Complete independent security and privacy reviews, performance/load tests, and backup/restore exercises.
+- [ ] Provision an approved staging environment and validate service-to-service, identity, messaging, and integration flows.
+- [ ] Complete data governance/DPIA approvals, pilot rollout, government acceptance, and production deployment.
 
 ## Validation status
 
-Targeted TypeScript checks passed for the shared database package, gateway, and all four converted monitoring services; the gateway production build and five auth scope tests passed. Earlier SQL-era workspace tests do not validate the current MongoDB conversion. Live MongoDB/replica-set tests are still pending. PostgreSQL application migrations, Keycloak, RabbitMQ, and end-to-end flows have not been run in this environment.
+Shared contract tests pass (12 tests); the database outbox contract tests pass (2 tests); the event worker tests pass (2 tests). Focused TypeScript checks pass for the ingestion services, shared database/auth/contracts, API gateway, integration service, and event worker. MongoDB replica-set transaction tests, RabbitMQ delivery tests, all-service integration tests, webhooks, and end-to-end EduCBE validation remain unverified until the authorized runtime and source adapter are available. The SQL-backed registry/geospatial services and PostgreSQL migrations remain in place; no production migration or data cutover has been run.
 
 Protected registry endpoints deliberately fail closed until a verified principal is configured; the Phase 2 screens cannot read or change protected records without the identity provider and service configuration.
 
@@ -81,11 +102,11 @@ Protected registry endpoints deliberately fail closed until a verified principal
 - Government OIDC realm/client configuration, administrator MFA policy, and role/scope assignments remain environment inputs. Trusted principal validation and signed internal propagation are implemented in source but require configured services for runtime validation.
 - Government data-sharing authority, school onboarding approval, controller/processor roles, and DPIA must be established before live data ingestion.
 - Production domains, cloud region/data-localization evidence, KMS, object storage, and notification providers remain unconfigured.
-- EduCBE adapter needs the EduCBE source repository, an approved service contract, credentials, callback registration, and sandbox endpoint before end-to-end ingestion can be implemented or tested.
+- The user identified both EduCBE source checkouts: MongoDB/Mongoose in `Downloads/educbc` and PostgreSQL behind the Mongoose-compatible layer in `Documents/educbc`. Both contain a scheduled aggregate publisher. Dedicated client credentials, owner approval of the mapping, deployment scheduler configuration, and an authorized sandbox run are still needed; source event writes are not transactionally coupled to domain changes. Signed callbacks, target-to-source pulls, and financial reconciliation are not implemented.
 - CI is configured for validation/build but no CD provider or deployment target has been selected; staging and production infrastructure are not provisioned.
 
 ## Next milestone
 
-Complete the remaining application service migration to MongoDB, obtain the EduCBE source and approved data contract, implement and validate source ingestion/scheduled sync/callbacks, then run MongoDB replica-set, RabbitMQ, and end-to-end smoke tests when Docker is available.
+Next obtain approval for the implemented EduCBE aggregate mapping, configure credentials and the scheduler in both database variants, and run the authorized sandbox flow. Then implement transactional source events or CDC, source pull/callback paths, finance reconciliation, OpenAPI docs, and data-backed government dashboards. Run Mongo migrations only after backups and an approved maintenance window; complete the remaining registry/geospatial/event-service database migration before deployment.
 
 File inventory: docs/PROJECT_FILE_MANIFEST.md.

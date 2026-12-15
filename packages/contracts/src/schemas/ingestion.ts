@@ -63,13 +63,13 @@ export const EnrollmentIngestionSchema = IdempotentInputSchema.extend({
   totalEnrolledCount: NullableCountSchema.optional(),
   grades: z.array(z.object({
     gradeCode: CodeSchema,
-    streamCode: CodeSchema.optional().default(""),
+    streamCode: StreamCodeSchema.optional().default(""),
     genderCode: z.enum(["FEMALE", "MALE", "OTHER", "NOT_REPORTED"]),
     enrolledCount: NullableCountSchema,
     activeCount: NullableCountSchema.optional(),
     withdrawnCount: NullableCountSchema.optional(),
     ...SuppressionFields,
-  }).strict()).min(1).max(500),
+  }).strict()).max(500),
 }).strict().superRefine((value, context) => {
   for (const [index, grade] of value.grades.entries()) {
     if (grade.isSuppressed && grade.enrolledCount !== null) {
@@ -91,7 +91,7 @@ export const StaffIngestionSchema = IdempotentInputSchema.extend({
     genderCode: z.enum(["FEMALE", "MALE", "OTHER", "NOT_REPORTED"]),
     staffCount: NullableCountSchema,
     ...SuppressionFields,
-  }).strict()).min(1).max(500),
+  }).strict()).max(500),
 }).strict().superRefine((value, context) => {
   for (const [index, category] of value.categories.entries()) {
     if (category.isSuppressed && category.staffCount !== null) {

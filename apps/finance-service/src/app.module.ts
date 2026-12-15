@@ -2,7 +2,7 @@ import { Module } from "@nestjs/common";
 import { APP_GUARD } from "@nestjs/core";
 import { createClient } from "redis";
 import { GovernmentPrincipalGuard, MachineTokenGuard } from "@edumonitor/auth";
-import { FinanceController } from "./finance.controller.js";
+import { FinanceController, FinanceIngestionController } from "./finance.controller.js";
 import { FinanceService } from "./finance.service.js";
 import { HealthController } from "./health.controller.js";
 

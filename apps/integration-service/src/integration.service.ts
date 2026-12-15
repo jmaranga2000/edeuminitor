@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
+import { Pool } from "pg";
 import {
   BadRequestException,
   ConflictException,
@@ -15,14 +16,13 @@ import {
   AuditLogModel,
   IntegrationCredentialRotationModel,
   SchoolIntegrationModel,
-  SchoolModel,
   SyncLogModel,
   WebhookEndpointModel,
   withMongoTransaction,
 } from "@edumonitor/database";
 import {
   GovernmentPrincipalSchema,
-  schoolScopeFilter,
+  schoolScopePredicate,
   type GovernmentPrincipal,
 } from "@edumonitor/auth";
 import {
@@ -38,13 +38,13 @@ import { REDIS_CLIENT } from "./trusted-principal.tokens.js";
 type RequestMetadata = { sourceIp: string; userAgent: string };
 type SchoolRow = {
   id: string;
-  name?: string;
+  name: string | null;
   status: string;
   approvalStatus: string;
   countyId: string | null;
   subCountyId: string | null;
   wardId: string | null;
-  officialCode?: string | null;
+  officialCode: string | null;
 };
 type IntegrationRow = {
   id: string;
@@ -68,22 +68,6 @@ function record(value: unknown): Record<string, unknown> { return value as Recor
 function stringField(value: unknown, key: string): string | null {
   const field = record(value)[key];
   return typeof field === "string" && field.length ? field : null;
-}
-function schoolRow(value: unknown): SchoolRow | null {
-  if (!value) return null;
-  const school = record(value);
-  const id = stringField(school, "_id");
-  if (!id) return null;
-  return {
-    id,
-    name: stringField(school, "name") ?? undefined,
-    officialCode: stringField(school, "officialCode"),
-    status: String(school.status ?? ""),
-    approvalStatus: String(school.approvalStatus ?? ""),
-    countyId: stringField(school, "countyId"),
-    subCountyId: stringField(school, "subCountyId"),
-    wardId: stringField(school, "wardId"),
-  };
 }
 function integrationRow(value: unknown, school: SchoolRow): IntegrationRow | null {
   if (!value) return null;
@@ -111,7 +95,6 @@ function hasSchoolScope(principal: GovernmentPrincipal, school: SchoolRow): bool
     (scope.level === "WARD" && scope.wardId === school.wardId),
   );
 }
-function escapeRegex(value: string): string { return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
 
 function deriveSecret(secret: string, salt: Buffer): Promise<Buffer> {
   return new Promise((resolve, reject) => {
@@ -150,7 +133,7 @@ function ensurePrincipal(value: unknown): GovernmentPrincipal {
 
 @Injectable()
 export class IntegrationService {
-  constructor(@Inject(REDIS_CLIENT) private readonly redis: RedisClientType) {}
+  constructor(private readonly pool: Pool, @Inject(REDIS_CLIENT) private readonly redis: RedisClientType) {}
 
   async issueClientCredentials(authorization: string | undefined, form: unknown, requestIp: string) {
     await this.rateLimit("integration:token-rate:" + digest(requestIp || "unknown"), 30, 60);
@@ -162,12 +145,12 @@ export class IntegrationService {
     await this.rateLimit("integration:client-rate:" + digest(credentials.clientId), 20, 60);
     const raw = await SchoolIntegrationModel.findOne({ clientId: credentials.clientId }).lean().exec();
     const candidate = raw ? record(raw) : null;
-    const school = candidate ? schoolRow(await SchoolModel.findById(candidate.schoolId).lean().exec()) : null;
+    const school = candidate ? await this.loadSchool(String(candidate.schoolId)) : null;
     const client = candidate && school ? integrationRow(raw, school) : null;
     const valid = client
       ? await verifySecret(credentials.clientSecret, client.credentialHash)
       : await verifySecret(credentials.clientSecret, await passwordHash(randomBytes(32).toString("base64url")));
-    if (!client || !valid || client.status !== "ACTIVE" || client.schoolStatus !== "ACTIVE" || client.approvalStatus !== "APPROVED") {
+    if (!school || !client || !valid || client.status !== "ACTIVE" || client.schoolStatus !== "ACTIVE" || client.approvalStatus !== "APPROVED") {
       await this.audit(null, credentials.clientId || null, "integration.client_credentials", "school_integration", null, "DENIED", { reason: "invalid_client_or_inactive" }, requestIp, "");
       throw new UnauthorizedException("invalid_client");
     }
@@ -187,6 +170,8 @@ export class IntegrationService {
       .setIssuedAt().setExpirationTime("15m").sign(await m2mKey());
     await SchoolIntegrationModel.updateOne({ _id: client.id }, { $set: {
       lastAuthenticatedAt: new Date(), lastHealthCheckedAt: new Date(), healthStatus: "HEALTHY", healthErrorSummary: null,
+      schoolName: school.name ?? "", schoolScope: { countyId: school.countyId, subCountyId: school.subCountyId, wardId: school.wardId },
+      schoolStatus: school.status, approvalStatus: school.approvalStatus,
     } }).exec();
     await this.audit(null, client.clientId, "integration.client_credentials", "school_integration", client.id, "SUCCESS", { scopes: requestedScopes }, requestIp, "");
     return { access_token: token, token_type: "Bearer", expires_in: 900, scope: requestedScopes.join(" ") };
@@ -197,7 +182,7 @@ export class IntegrationService {
     if (!parsed.success) throw new BadRequestException(parsed.error.flatten());
     if (parsed.data.scopes.some((scope) => !ALLOWED_SCOPES.has(scope))) throw new BadRequestException("Unsupported integration scope.");
     const actor = ensurePrincipal(actorValue);
-    const school = schoolRow(await SchoolModel.findById(parsed.data.schoolId).lean().exec());
+    const school = await this.loadSchool(parsed.data.schoolId);
     if (!school) throw new NotFoundException("School not found.");
     if (school.status !== "ACTIVE" || school.approvalStatus !== "APPROVED") throw new ConflictException("An approved, active school is required before provisioning an integration.");
     if (!hasSchoolScope(actor, school)) throw new ForbiddenException("The school is outside the actor's assigned geography.");
@@ -210,6 +195,7 @@ export class IntegrationService {
         _id: randomUUID(), schoolId: school.id, schoolName: school.name ?? "",
         schoolScope: { countyId: school.countyId, subCountyId: school.subCountyId, wardId: school.wardId },
         systemCode: parsed.data.systemCode, clientId, credentialHash, credentialKeyId: keyId,
+        schoolStatus: school.status, approvalStatus: school.approvalStatus,
         status: "PENDING_APPROVAL", scopes: parsed.data.scopes,
       });
       await integration.save();
@@ -226,47 +212,61 @@ export class IntegrationService {
 
   async list(actorValue: unknown) {
     const actor = ensurePrincipal(actorValue);
-    const integrationsRaw = await SchoolIntegrationModel.find(schoolScopeFilter(actor.geographyScopes)).sort({ createdAt: -1 }).limit(500).lean().exec();
-    const integrations = integrationsRaw.map((raw) => {
+    const integrationsRaw = await SchoolIntegrationModel.find().sort({ createdAt: -1 }).limit(500).lean().exec();
+    const schoolIds = [...new Set(integrationsRaw.map((raw) => String(record(raw).schoolId)).filter(Boolean))];
+    if (!schoolIds.length) return [];
+    const scope = schoolScopePredicate("s", actor.geographyScopes, 2);
+    const currentSchools = await this.pool.query<SchoolRow>(
+      "SELECT s.id, s.name, s.official_code AS \"officialCode\", s.status, s.approval_status AS \"approvalStatus\", " +
+        "s.county_id AS \"countyId\", s.sub_county_id AS \"subCountyId\", s.ward_id AS \"wardId\" " +
+        "FROM registry.schools s WHERE s.id = ANY($1::uuid[]) AND " + scope.sql,
+      [schoolIds, ...scope.values],
+    );
+    const visibleSchools = new Map(currentSchools.rows.map((school) => [school.id, school]));
+    const integrations = integrationsRaw.flatMap((raw) => {
       const row = record(raw);
-      return {
-        id: String(row._id), schoolId: String(row.schoolId), schoolName: String(row.schoolName ?? ""),
+      const school = visibleSchools.get(String(row.schoolId));
+      if (!school) return [];
+      return [{
+        id: String(row._id), schoolId: school.id, schoolName: school.name ?? String(row.schoolName ?? ""),
         systemCode: String(row.systemCode), status: String(row.status), scopes: Array.isArray(row.scopes) ? row.scopes : [],
         lastAuthenticatedAt: row.lastAuthenticatedAt ?? null, lastHealthCheckedAt: row.lastHealthCheckedAt ?? null,
         healthStatus: String(row.healthStatus ?? "UNKNOWN"), healthErrorSummary: row.healthErrorSummary ?? null, createdAt: row.createdAt,
-      };
+      }];
     });
     const ids = integrations.map((item) => item.id);
     if (!ids.length) return [];
     const [syncRaw, webhookRaw] = await Promise.all([
-      SyncLogModel.find({ integrationId: { $in: ids } }).sort({ startedAt: -1 }).lean().exec(),
-      WebhookEndpointModel.find({ integrationId: { $in: ids } }).sort({ createdAt: -1 }).lean().exec(),
+      SyncLogModel.aggregate([
+        { $match: { integrationId: { $in: ids } } },
+        { $sort: { startedAt: -1, _id: -1 } },
+        { $group: { _id: "$integrationId", row: { $first: "$$ROOT" } } },
+        { $replaceRoot: { newRoot: "$row" } },
+      ]).exec(),
+      WebhookEndpointModel.aggregate([
+        { $match: { integrationId: { $in: ids } } },
+        { $sort: { createdAt: -1, _id: -1 } },
+        { $group: { _id: "$integrationId", items: { $push: {
+          id: "$_id", endpointUrl: "$endpointUrl", status: "$status",
+          subscribedEvents: "$subscribedEvents", verifiedAt: "$verifiedAt",
+        } } } },
+        { $project: { items: { $slice: ["$items", 50] } } },
+      ]).exec(),
     ]);
-    const syncs = syncRaw.map(record);
-    const webhooks = webhookRaw.map(record);
     const latestSync = new Map<string, Record<string, unknown>>();
-    for (const row of syncs) {
-      const id = String(row.integrationId);
-      if (!latestSync.has(id)) latestSync.set(id, row);
-    }
+    for (const raw of syncRaw) { const row = record(raw); latestSync.set(String(row.integrationId), row); }
     const hooksByIntegration = new Map<string, Record<string, unknown>[]>();
-    for (const hook of webhooks) {
-      const id = String(hook.integrationId);
-      const list = hooksByIntegration.get(id) ?? [];
-      list.push(hook);
-      hooksByIntegration.set(id, list);
+    for (const raw of webhookRaw) {
+      const row = record(raw);
+      hooksByIntegration.set(String(row._id), Array.isArray(row.items) ? row.items.map(record) : []);
     }
     return integrations.map((integration) => {
       const sync = latestSync.get(integration.id);
-      const hooks = hooksByIntegration.get(integration.id) ?? [];
       return {
         ...integration,
         lastSyncStatus: sync ? sync.status : null, lastSyncAt: sync ? sync.startedAt : null,
         lastSyncAccepted: sync ? sync.recordsAccepted : null, lastSyncRejected: sync ? sync.recordsRejected : null,
-        webhookEndpoints: hooks.map((hook) => ({
-          id: String(hook._id), endpointUrl: String(hook.endpointUrl), status: String(hook.status),
-          subscribedEvents: Array.isArray(hook.subscribedEvents) ? hook.subscribedEvents : [], verifiedAt: hook.verifiedAt ?? null,
-        })),
+        webhookEndpoints: hooksByIntegration.get(integration.id) ?? [],
       };
     });
   }
@@ -275,21 +275,24 @@ export class IntegrationService {
     const parsed = IntegrationSchoolSearchQuerySchema.safeParse({ search: searchValue });
     if (!parsed.success) throw new BadRequestException(parsed.error.flatten());
     const actor = ensurePrincipal(actorValue);
-    const pattern = new RegExp(escapeRegex(parsed.data.search), "i");
-    const candidates = await SchoolModel.find({
-      status: "ACTIVE", approvalStatus: "APPROVED",
-      $or: [{ name: pattern }, { officialCode: pattern }],
-    }).sort({ name: 1, _id: 1 }).limit(250).lean().exec();
-    return candidates.map(schoolRow).filter((school): school is SchoolRow => Boolean(school && hasSchoolScope(actor, school)))
-      .slice(0, 25).map((school) => ({
-        id: school.id, name: school.name ?? "", officialCode: school.officialCode ?? null, countyName: null,
-      }));
+    const escaped = parsed.data.search.replace(/[\\%_]/g, "\\$&");
+    const scope = schoolScopePredicate("s", actor.geographyScopes, 2);
+    const values: (string | number)[] = ["%" + escaped + "%", ...scope.values, 25];
+    const result = await this.pool.query<{ id: string; name: string; officialCode: string | null; countyName: string | null }>(
+      "SELECT s.id, s.name, s.official_code AS \"officialCode\", gc.name AS \"countyName\" " +
+        "FROM registry.schools s LEFT JOIN geo.counties gc ON gc.id = s.county_id " +
+        "WHERE s.status = 'ACTIVE' AND s.approval_status = 'APPROVED' AND " + scope.sql +
+        " AND (s.name ILIKE $1 ESCAPE E'\\\\' OR s.official_code ILIKE $1 ESCAPE E'\\\\') " +
+        "ORDER BY s.name, s.id LIMIT $" + values.length,
+      values,
+    );
+    return result.rows;
   }
 
   async approve(id: string, actorValue: unknown, metadata: RequestMetadata) {
     const actor = ensurePrincipal(actorValue);
     const integration = await this.getScopedIntegration(id, actor);
-    const school = schoolRow(await SchoolModel.findById(integration.schoolId).lean().exec());
+    const school = await this.loadSchool(integration.schoolId);
     if (!school || school.status !== "ACTIVE" || school.approvalStatus !== "APPROVED") throw new ConflictException("The school is no longer approved and active.");
     const result = await SchoolIntegrationModel.updateOne(
       { _id: id, status: "PENDING_APPROVAL" },
@@ -377,14 +380,25 @@ export class IntegrationService {
       $set: { verificationTokenHash: digest(token), verificationExpiresAt: expiresAt },
     }).exec();
     const verified = await requestPinnedChallenge(endpoint, token);
-    if (verified && Date.now() < expiresAt.getTime()) {
+    const activated = verified && Date.now() < expiresAt.getTime();
+    if (activated) {
       await WebhookEndpointModel.updateOne({ _id: webhookId, status: "PENDING_VERIFICATION", verificationTokenHash: digest(token) }, {
         $set: { status: "ACTIVE", verifiedAt: new Date(), verificationTokenHash: null, verificationExpiresAt: null },
       }).exec();
     }
     await this.audit(actor.userId, null, "integration.webhook.verify", "webhook_endpoint", webhookId,
-      verified ? "SUCCESS" : "FAILURE", { integrationId: id }, metadata.sourceIp, metadata.userAgent);
-    return { id: webhookId, status: verified ? "ACTIVE" : "PENDING_VERIFICATION" };
+      activated ? "SUCCESS" : "FAILURE", { integrationId: id }, metadata.sourceIp, metadata.userAgent);
+    return { id: webhookId, status: activated ? "ACTIVE" : "PENDING_VERIFICATION" };
+  }
+
+  private async loadSchool(id: string): Promise<SchoolRow | null> {
+    const result = await this.pool.query<SchoolRow>(
+      "SELECT id, name, official_code AS \"officialCode\", status, approval_status AS \"approvalStatus\", " +
+        "county_id AS \"countyId\", sub_county_id AS \"subCountyId\", ward_id AS \"wardId\" " +
+        "FROM registry.schools WHERE id = $1 LIMIT 1",
+      [id],
+    );
+    return result.rows[0] ?? null;
   }
 
   private async resolveCallback(input: CreateWebhookInput): Promise<{ url: URL; address: string; family: number }> {
@@ -398,7 +412,7 @@ export class IntegrationService {
     const raw = await SchoolIntegrationModel.findById(id).lean().exec();
     if (!raw) throw new NotFoundException("Integration not found.");
     const candidate = record(raw);
-    const school = schoolRow(await SchoolModel.findById(candidate.schoolId).lean().exec());
+    const school = await this.loadSchool(String(candidate.schoolId));
     if (!school || !hasSchoolScope(actor, school)) throw new NotFoundException("Integration not found in the actor's assigned geography.");
     const integration = integrationRow(raw, school);
     if (!integration) throw new NotFoundException("Integration not found.");

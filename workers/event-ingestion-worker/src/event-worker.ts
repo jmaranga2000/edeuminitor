@@ -27,6 +27,31 @@ const MAX_OUTBOX_ATTEMPTS = 10;
 const OUTBOX_BATCH_SIZE = 25;
 const OUTBOX_LEASE_SECONDS = 60;
 
+type MongoOutboxRow = {
+  _id: string;
+  aggregateType: string;
+  aggregateId: string;
+  eventType: string;
+  eventVersion: number;
+  idempotencyKey: string;
+  correlationId: string | null;
+  occurredAt: Date;
+  createdAt: Date;
+  sourceSystem: string;
+  sourceIntegrationId: string | null;
+  sourceSchoolId: string | null;
+  payload: Record<string, unknown>;
+  attempts: number;
+};
+
+type MongoOutboxModel = typeof import("@edumonitor/database")["EventOutboxModel"];
+let mongoOutboxModelPromise: Promise<MongoOutboxModel> | undefined;
+
+async function mongoOutboxModel(): Promise<MongoOutboxModel> {
+  mongoOutboxModelPromise ??= import("@edumonitor/database").then((database) => database.EventOutboxModel);
+  return mongoOutboxModelPromise;
+}
+
 class PermanentEventError extends Error {
   constructor(readonly code: string, message: string) {
     super(message);
@@ -329,6 +354,131 @@ export async function publishPendingOutbox(channel: ConfirmChannel, pool: Pool):
       await publishOutboxRow(channel, pool, row);
     } catch (error: unknown) {
       process.stderr.write("Outbox delivery update failed for " + row.id + ": " + errorSummary(error) + "\n");
+    }
+  }
+}
+
+async function claimMongoOutbox(): Promise<MongoOutboxRow[]> {
+  const model = await mongoOutboxModel();
+  const rows: MongoOutboxRow[] = [];
+  const now = new Date();
+  const leaseUntil = new Date(now.getTime() + OUTBOX_LEASE_SECONDS * 1_000);
+  for (let index = 0; index < OUTBOX_BATCH_SIZE; index += 1) {
+    const row = await model.findOneAndUpdate({
+      $or: [
+        { status: { $in: ["PENDING", "RETRY"] }, $or: [{ nextAttemptAt: null }, { nextAttemptAt: { $lte: now } }] },
+        { status: "PUBLISHING", nextAttemptAt: { $lte: now } },
+      ],
+    }, {
+      $set: { status: "PUBLISHING", nextAttemptAt: leaseUntil },
+      $inc: { attempts: 1 },
+    }, { sort: { createdAt: 1 }, new: true }).lean().exec();
+    if (!row) break;
+    rows.push(row as unknown as MongoOutboxRow);
+  }
+  return rows;
+}
+
+function createMongoEnvelope(row: MongoOutboxRow): EventEnvelope {
+  return EventEnvelopeSchema.parse({
+    eventId: row._id,
+    eventType: row.eventType,
+    eventVersion: row.eventVersion,
+    occurredAt: row.occurredAt.toISOString(),
+    producedAt: row.createdAt.toISOString(),
+    source: {
+      system: row.sourceSystem,
+      ...(row.sourceIntegrationId ? { integrationId: row.sourceIntegrationId } : {}),
+      ...(row.sourceSchoolId ? { schoolId: row.sourceSchoolId } : {}),
+    },
+    correlationId: row.correlationId ?? row._id,
+    idempotencyKey: row.idempotencyKey,
+    payload: row.payload,
+  });
+}
+
+async function retryMongoOutbox(row: MongoOutboxRow, error: unknown, code: string): Promise<void> {
+  const model = await mongoOutboxModel();
+  await model.updateOne({ _id: row._id, status: "PUBLISHING" }, {
+    $set: {
+      status: "RETRY",
+      nextAttemptAt: new Date(Date.now() + outboxRetryDelaySeconds(row.attempts) * 1_000),
+      lastErrorCode: code,
+      lastErrorSummary: errorSummary(error),
+    },
+  }).exec();
+}
+
+async function deadLetterMongoOutbox(channel: ConfirmChannel, row: MongoOutboxRow, error: unknown): Promise<void> {
+  await publishConfirmed(channel, EXCHANGES.dlx, "dlq.event-outbox", Buffer.from(JSON.stringify({
+    source: "mongo-event-outbox",
+    outboxId: row._id,
+    attempts: row.attempts,
+    deadLetteredAt: new Date().toISOString(),
+    reason: errorSummary(error),
+    event: {
+      eventId: row._id,
+      eventType: row.eventType,
+      eventVersion: row.eventVersion,
+      aggregateType: row.aggregateType,
+      aggregateId: row.aggregateId,
+      payload: row.payload,
+    },
+  })), {
+    persistent: true,
+    contentType: "application/json",
+    messageId: row._id,
+    headers: { "x-dead-letter-reason": "MONGO_OUTBOX_PUBLISH_FAILED" },
+  });
+  const model = await mongoOutboxModel();
+  await model.updateOne({ _id: row._id, status: "PUBLISHING" }, {
+    $set: { status: "DEAD_LETTER", nextAttemptAt: null, lastErrorCode: "PUBLISH_RETRIES_EXHAUSTED", lastErrorSummary: errorSummary(error) },
+  }).exec();
+}
+
+async function publishMongoOutboxRow(channel: ConfirmChannel, row: MongoOutboxRow): Promise<void> {
+  let envelope: EventEnvelope;
+  try {
+    envelope = createMongoEnvelope(row);
+  } catch (error: unknown) {
+    await deadLetterMongoOutbox(channel, row, error);
+    return;
+  }
+
+  try {
+    await publishConfirmed(channel, EXCHANGES.events, envelope.eventType, Buffer.from(JSON.stringify(envelope)), {
+      persistent: true,
+      contentType: "application/json",
+      messageId: envelope.eventId,
+      correlationId: envelope.correlationId,
+    });
+  } catch (error: unknown) {
+    if (row.attempts >= MAX_OUTBOX_ATTEMPTS) {
+      try {
+        await deadLetterMongoOutbox(channel, row, error);
+      } catch (deadLetterError: unknown) {
+        await retryMongoOutbox(row, deadLetterError, "DLQ_PUBLISH_FAILED");
+        throw deadLetterError;
+      }
+    } else {
+      await retryMongoOutbox(row, error, "PUBLISH_FAILED");
+    }
+    return;
+  }
+
+  const model = await mongoOutboxModel();
+  await model.updateOne({ _id: row._id, status: "PUBLISHING" }, {
+    $set: { status: "PUBLISHED", publishedAt: new Date(), nextAttemptAt: null, lastErrorCode: null, lastErrorSummary: null },
+  }).exec();
+}
+
+export async function publishPendingMongoOutbox(channel: ConfirmChannel): Promise<void> {
+  const rows = await claimMongoOutbox();
+  for (const row of rows) {
+    try {
+      await publishMongoOutboxRow(channel, row);
+    } catch (error: unknown) {
+      process.stderr.write("Mongo outbox delivery update failed for " + row._id + ": " + errorSummary(error) + "\n");
     }
   }
 }

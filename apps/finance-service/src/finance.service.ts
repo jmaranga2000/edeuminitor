@@ -4,7 +4,14 @@ import type { Model } from "mongoose";
 import {
   FeeStructureModel,
   FeeTransactionModel,
+  FinanceSummaryModel,
+  IdempotencyConflictError,
+  IntegrationInactiveError,
+  IngestionDuplicateKeyError,
   ReconciliationModel,
+  checksumIngestionPayload,
+  resolveActiveIntegrationSchool,
+  withIngestionReceipt,
 } from "@edumonitor/database";
 import { schoolScopeFilter, type GovernmentPrincipal } from "@edumonitor/auth";
 import type { FeeStructureIngestion, FinanceSummaryIngestion, FinanceTransactionIngestion, MonitoringListQuery } from "@edumonitor/contracts";
@@ -13,7 +20,8 @@ import type { MachineIntegrationClaims } from "@edumonitor/database";
 type TransactionType = "REFUND" | "REVERSAL";
 
 function ingestionConflict(error: unknown): never {
-  if (error instanceof IdempotencyConflictError || error instanceof IntegrationInactiveError || error instanceof IngestionDuplicateKeyError) throw new ConflictException(error.message);
+  if (error instanceof IntegrationInactiveError) throw new ForbiddenException(error.message);
+  if (error instanceof IdempotencyConflictError || error instanceof IngestionDuplicateKeyError) throw new ConflictException(error.message);
   if (typeof error === "object" && error !== null && "code" in error && (error as { code?: unknown }).code === 11000) throw new ConflictException("A source record with this identity already exists. Use a new source version and idempotency key for a correction.");
   throw error;
 }

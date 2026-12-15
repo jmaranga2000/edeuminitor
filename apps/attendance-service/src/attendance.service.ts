@@ -12,7 +12,7 @@ import {
 } from "@edumonitor/database";
 import { schoolScopeFilter, type GovernmentPrincipal } from "@edumonitor/auth";
 import type { AttendanceIngestion, MonitoringListQuery, StaffAttendanceIngestion } from "@edumonitor/contracts";
-import { IdempotencyConflictError, IngestionDuplicateKeyError } from "@edumonitor/database";
+import { IdempotencyConflictError, IntegrationInactiveError, IngestionDuplicateKeyError } from "@edumonitor/database";
 
 function filter(query: MonitoringListQuery, actor: GovernmentPrincipal, dateField: string) {
   const criteria: Record<string, unknown> = { ...schoolScopeFilter(actor.geographyScopes) };
@@ -27,7 +27,8 @@ function filter(query: MonitoringListQuery, actor: GovernmentPrincipal, dateFiel
 }
 
 function conflict(error: unknown): never {
-  if (error instanceof IdempotencyConflictError || error instanceof IntegrationInactiveError) throw new ConflictException(error.message);
+  if (error instanceof IntegrationInactiveError) throw new ForbiddenException(error.message);
+  if (error instanceof IdempotencyConflictError) throw new ConflictException(error.message);
   if (error instanceof IngestionDuplicateKeyError) throw new ConflictException(error.message);
   throw error;
 }

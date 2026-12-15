@@ -6,6 +6,7 @@ import {
   FinanceSummaryModel,
   IngestionReceiptModel,
   IntegrationCredentialRotationModel,
+  IntegrationDataQualityIssueModel,
   EventInboxModel,
   EventOutboxModel,
   FeeStructureModel,
@@ -24,6 +25,7 @@ import {
   SubCountyModel,
   WardModel,
   WebhookEndpointModel,
+  WebhookDeliveryAttemptModel,
   SyncLogModel,
 } from "./models.js";
 
@@ -32,6 +34,11 @@ const models = [
   AuditLogModel,
   CountyModel,
   EnrollmentSnapshotModel,
+  FinanceSummaryModel,
+  IngestionReceiptModel,
+  IntegrationDataQualityIssueModel,
+  IntegrationCredentialRotationModel,
+  MonitoringCorrectionModel,
   EventInboxModel,
   EventOutboxModel,
   FeeStructureModel,
@@ -50,6 +57,7 @@ const models = [
   SyncLogModel,
   WardModel,
   WebhookEndpointModel,
+  WebhookDeliveryAttemptModel,
 ];
 
 export async function ensureMongoIndexes(): Promise<void> {
