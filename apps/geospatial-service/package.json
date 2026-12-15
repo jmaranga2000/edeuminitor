@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "import-geography": "node --import tsx --import ../../scripts/load-env.ts src/import-geography.ts"
+    "import-geography": "node --import tsx --import ../../scripts/load-env.ts src/import-geography.ts",
+    "build": "npm --prefix ../.. run build --workspace=@edumonitor/contracts && npm --prefix ../.. run build --workspace=@edumonitor/database && npm --prefix ../.. run build --workspace=@edumonitor/auth && npm --prefix ../.. run build --workspace=@edumonitor/geo"
   },
   "dependencies": {
     "@edumonitor/auth": "*",

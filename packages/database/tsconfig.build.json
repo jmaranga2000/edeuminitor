@@ -1,0 +1,28 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "target": "ES2022",
+    "noEmit": false,
+    "esModuleInterop": true,
+    "types": [
+      "node"
+    ],
+    "rootDir": "src",
+    "outDir": "dist",
+    "declaration": true,
+    "declarationMap": false,
+    "sourceMap": false,
+    "paths": {
+      "@edumonitor/contracts": [
+        "../contracts/dist/index.d.ts"
+      ]
+    }
+  },
+  "exclude": [
+    "src/migrate.ts",
+    "src/seed.ts",
+    "src/**/*.test.ts"
+  ]
+}

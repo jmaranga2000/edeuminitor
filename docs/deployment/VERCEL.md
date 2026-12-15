@@ -15,6 +15,7 @@ The portal rewrites `/api/v1/*` requests to `API_GATEWAY_URL/v1/*`. On Vercel, a
 
 - Root Directory: `apps/api-gateway`
 - Framework: NestJS
+- Build Command: `npm run build` (the gateway builds its workspace packages before compiling its function)
 - Include workspace source outside the Root Directory for `packages/*`.
 - Set `GOVERNMENT_PORTAL_ORIGIN` to the portal deployment's exact HTTPS origin, with no trailing slash.
 - Configure `MONGODB_URI` for the intended database. Redis is optional and not needed by the API services.
@@ -25,4 +26,4 @@ The API checks the browser request's Origin against `GOVERNMENT_PORTAL_ORIGIN`. 
 
 ## Troubleshooting sign-in
 
-In the Vercel dashboard, check the Production environment variables for both projects, then redeploy each project after changing them. In the portal project's deployment logs, confirm the build used the API Gateway origin. In the API Gateway project's runtime logs, inspect the login request for origin, MongoDB, Redis, or password errors. Never paste secret environment values or temporary passwords into logs or support messages.
+In the Vercel dashboard, check the Production environment variables for both projects, then redeploy each project after changing them. In the portal project's deployment logs, confirm the build used the API Gateway origin. In the API Gateway project's runtime logs, inspect the login request for workspace-package resolution, MongoDB, origin, or password errors. Never paste secret environment values or temporary passwords into logs or support messages.
