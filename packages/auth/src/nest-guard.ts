@@ -17,7 +17,8 @@ type PrincipalRequest = {
   principal?: unknown;
   authSource?: "session" | "internal";
   authCsrfToken?: string;
-  authSession?: { mfaVerified: boolean };
+  authSession?: { mfaVerified: boolean; mustChangePassword?: boolean; mfaSetupRequired?: boolean; mfaRequired?: boolean };
+  path?: string;
   method?: string;
   headers?: Record<string, string | string[] | undefined>;
 };
@@ -58,6 +59,19 @@ export class GovernmentPrincipalGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<PrincipalRequest>();
     const parsed = GovernmentPrincipalSchema.safeParse(request.principal);
     if (!parsed.success) throw new UnauthorizedException("A verified government principal is required.");
+
+    const requestPath = request.path ?? "";
+    const endsWithAuthRoute = (suffix: string) => requestPath.endsWith(suffix);
+    const isPasswordSetupRoute = endsWithAuthRoute("/auth/change-password");
+    const isMfaSetupRoute = endsWithAuthRoute("/auth/mfa/setup") || endsWithAuthRoute("/auth/mfa/verify");
+    const isSessionRoute = endsWithAuthRoute("/auth/session");
+    const isLogoutRoute = endsWithAuthRoute("/auth/logout");
+    if (request.authSession?.mustChangePassword === true && !(isPasswordSetupRoute || isSessionRoute || isLogoutRoute)) {
+      throw new ForbiddenException("Change the temporary password before using the portal.");
+    }
+    if (request.authSession?.mfaRequired === true && !(isPasswordSetupRoute || isMfaSetupRoute || isSessionRoute || isLogoutRoute)) {
+      throw new ForbiddenException("Complete authenticator verification before using the portal.");
+    }
 
     const required = this.reflector.getAllAndOverride<string>(REQUIRED_PERMISSION, [handler, controller]);
     if (request.authSource === "session" && required && ["users.manage", "integrations.manage", "platform.configuration.manage"].includes(required) && request.authSession?.mfaVerified !== true) {

@@ -1,51 +1,56 @@
 # EduMonitor Kenya Architecture
 
-## Context and boundaries
+## Decision
 
-EduMonitor is an independent government monitoring platform. EduCBE remains independently deployed and owns operational school-management data. Approved school systems publish authorized facts to EduMonitor through versioned APIs/events or scheduled pull synchronization. EduMonitor never reads the EduCBE database directly. Other approved school-management systems use the same adapter boundary.
+EduMonitor is a modular monolith. A single NestJS API process hosts government authentication, integrations, school registry, geography, attendance, enrollment, staff, and finance. The Next.js government portal is its web client and remains a separate frontend deployment. Domain modules share one application lifecycle and call each other through injected services rather than HTTP proxy requests.
 
-## Deployable components
+The existing apps/api-gateway package is the monolith host and preserves the versioned API routes. Its module registers domain controllers and services directly; proxy controllers are not part of the running application.
 
-- Government frontend: Next.js App Router UI in the root `app/` workspace. It calls the API gateway only and has no direct database access.
-- API gateway: NestJS edge for routing, OIDC, integration OAuth, request validation, rate limits, and correlation IDs.
-- Domain services: registry/geography, integrations, attendance, enrollment, staff, finance, analytics, notification, and audit. Each owns its schema and database role.
-- Workers: event ingestion, aggregation, reconciliation, webhook delivery, report generation, and dead-letter recovery.
-- Shared packages: API/event contracts, database migration support, auth, messaging, security, validation, observability, logger, geo, and testing utilities.
+## Runtime topology
 
-Registry, geospatial, identity/migration tooling, and remaining legacy event components use PostgreSQL/PostGIS. The converted monitoring services, government admin persistence, and integration lifecycle use MongoDB; local Compose runs MongoDB as a single-node replica set so transactional ingestion is available. Cross-service writes remain prohibited: each domain service owns its Mongo models, while registry/geospatial APIs remain the boundary for the PostgreSQL-owned records.
+- **Government portal:** Next.js UI in app/, deployed as the web client.
+- **Monolith API:** one NestJS application in apps/api-gateway/, listening on the existing API port and v1 prefix.
+- **Domain modules:** controllers and services in the attendance, enrollment, staff, finance, integration, school-registry, and geospatial source folders are composed directly into the monolith. Those folders are source modules, not separate runtime applications.
+- **Background event processing:** the event-ingestion consumer and MongoDB outbox publisher can run in the API process when EDUMONITOR_BACKGROUND_WORKERS=true; RabbitMQ remains a durable broker.
+- **Shared infrastructure:** MongoDB, Redis, and RabbitMQ. There is no Keycloak or external OIDC dependency.
 
-## Current implementation status
+## Data ownership and storage
 
-Phases 1–4 have source implementations for the monorepo, registry, identity/integration management, and messaging foundations. Phase 5 now adds a versioned machine-client push API for aggregate school monitoring data and MongoDB receipt-based idempotency. Integration and school status/scopes are checked on each write. The API contract is documented, but it is not yet approved by data owners or validated end to end with EduCBE. The source-side outbox, scheduled pull, callback consumer, reconciliation execution, monitoring dashboards, and production deployment remain outstanding. Geography and school records remain empty until approved reference data and identity configuration are available.
+All EduMonitor application records use MongoDB through Mongoose, including government users and roles, school registry, geography, integrations, monitoring, finance snapshots, audit logs, and event inbox/outbox records. MongoDB transactions protect multi-document registry reviews, integration ingestion receipts, audit writes, and outbox insertion.
 
-## Data flows
+EduCBE remains independently deployed and owns operational school-management data. Approved school systems publish authorized facts to EduMonitor through versioned APIs/events or scheduled source adapters. EduMonitor never reads a school database directly.
 
-1. A school integration authenticates with OAuth 2.0 Client Credentials and a school-specific client identity.
-2. The current push endpoints validate the versioned payload and required scope, recheck the live integration and school state, and persist the domain record, receipt, sync log, and health update in one MongoDB transaction.
-3. Source-side transactional outbox publishing, scheduled pull, RabbitMQ projection updates, callback processing, and retry/DLQ integration remain future work; the foundation is not an end-to-end EduCBE connection.
-4. Aggregate projections power dashboards; raw transaction-level finance is restricted separately from summaries.
-5. Reconciliation compares source identifiers and versions and records differences for human review. It never silently replaces source data.
+## Request flow
 
-## Data states and trust
+1. The government portal calls the monolith API using the existing v1 routes.
+2. The session middleware resolves the opaque browser session from Redis, reloads the current user, and attaches the RBAC principal and geographic scopes.
+3. The global permission guard checks the route permission, MFA state for privileged roles, and CSRF/origin values for unsafe requests.
+4. A route controller validates input and calls its domain service directly.
+5. The service applies scope/permission checks and reads or writes its repository.
+6. Accepted monitoring writes persist domain data, idempotency receipts, sync logs, integration health, and event outbox records in the same MongoDB transaction.
+7. When enabled, the in-process event runtime publishes outbox records with confirms and consumes durable events.
 
-Reported, verified, estimated, missing, delayed, rejected, and under-reconciliation are explicit states. Missing values remain null and are not converted to zero. Only confirmed payments count as recognized collections. Payments, refunds, reversals, and adjustments preserve their relationships and source identifiers.
+School integration clients authenticate with OAuth 2.0 Client Credentials. Machine-token guards validate their scopes independently of government sessions. Internal service-to-service signed headers are not needed for in-process module calls.
 
-## Security boundaries
+## Security
 
-Government users authenticate through Keycloak OIDC and are authorized by granular RBAC plus county/sub-county/ward scopes. Integration clients use separate short-lived OAuth tokens and scopes. Secrets are stored as verifiers or encrypted values backed by KMS in production; plaintext secrets are shown only at provisioning and never logged. Webhooks use signed payloads, bounded timestamps, replay protection, and a destination policy that prevents SSRF.
+Government users have local email/password accounts. Passwords are hashed with scrypt; the portal never stores credentials in browser storage. Opaque 256-bit session identifiers are stored in Redis, with a 30-minute idle timeout and an 8-hour absolute lifetime. Session-version checks invalidate all sessions after account access or password changes. SameSite cookies, exact-origin checks, CSRF tokens, per-IP/email login rate limits, audited access changes, and geographic RBAC scopes protect human routes. National and integration administrators must enroll a TOTP authenticator; its secret is encrypted with the configured AUTH_ENCRYPTION_KEY.
 
-## Geography
+Integration clients use separate short-lived OAuth tokens and scopes. Secrets are stored as verifiers or encrypted values backed by KMS in production; plaintext secrets are shown only at provisioning and never logged. Webhooks use signed payloads, bounded timestamps, replay protection, and a destination policy that prevents SSRF.
 
-PostGIS stores school points and verified administrative boundaries. The database is the source of geographic authorization and filtering. County/sub-county/ward names and coordinates must be loaded from a verified official dataset; no frontend geography constants are permitted.
+The monolith runs the government principal guard once at application scope and shares one Redis client and one Mongoose connection across modules. Production MongoDB must run as a replica set because transactional registry and ingestion writes depend on sessions.
 
-## Reliability
+## Reliability and operations
 
-Transactional outbox/inbox, idempotent consumers, persistent RabbitMQ messages, publisher confirms, manual acknowledgements, retry queues, and DLQs protect event delivery. Migrations run once through a controlled operator command with checksums and an advisory lock, not automatically in each application replica.
+Migrations run as controlled operator commands with checksums and an advisory lock, not automatically in every application startup. RabbitMQ uses durable exchanges/queues, publisher confirms, retries, inbox idempotency, and dead-letter handling. The event runtime is optional in local development; production deployments that accept event-producing writes must enable it and provide RABBITMQ_URL.
 
-## Data volume and retention
+Deploy and scale the API as one unit. Horizontal replicas share Redis, MongoDB, and RabbitMQ. The embedded worker may run on multiple replicas because MongoDB outbox leases and inbox idempotency provide coordination. A future need for independent worker scaling can be addressed without splitting the domain API back into services.
 
-Phase 1 does not partition high-volume tables because no pilot volumes, query profiles, or retention approvals were supplied. Before a pilot, benchmark attendance, finance, inbox/outbox, and audit growth; introduce partitioning with an explicit idempotency and foreign-key design where measurements justify it. Retention actions must be approved before they are scheduled.
+## Not part of this change
 
-## Production constraints
-
-Domains, cloud region, data localization, data-sharing authority, DPIA, KMS, managed services, SLOs, backup targets, and government acceptance remain subject to documented approvals. Local Docker Compose is a development environment only.
+- The Next.js portal remains a separately built web client.
+- Existing PostgreSQL migration files are historical artifacts and are not part of the EduMonitor runtime.
+- EduCBE remains an external source system.
+- Geography and school records remain empty until an approved official dataset is supplied.
+- Reporting dashboards, callback/pull integration paths, reconciliation execution, and placeholder background workers remain unfinished.
+- Production domains, cloud region, data localization, DPIA, KMS, SLOs, backup targets, and government acceptance remain subject to documented approvals.

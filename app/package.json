@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@edumonitor/contracts": "workspace:*",
+    "@edumonitor/contracts": "*",
     "lucide-react": "^0.468.0",
     "next": "^16.5.1",
     "react": "^19.2.8",

@@ -2,6 +2,7 @@ import { isIP } from "node:net";
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { CreateGovernmentUserSchema, UpdateGovernmentUserAccessSchema } from "@edumonitor/contracts";
 import type { GovernmentPrincipal, GeographyScope } from "@edumonitor/auth";
+import { generateTemporaryPassword, hashPassword } from "./auth/password.js";
 import {
   AuditLogModel,
   CountyModel,
@@ -42,18 +43,17 @@ export class AdminUsersService {
     const parsed = CreateGovernmentUserSchema.safeParse(value);
     if (!parsed.success) throw new BadRequestException(parsed.error.flatten());
     const input = parsed.data;
-    if (input.issuer.replace(/\/$/, "") !== (process.env.KEYCLOAK_ISSUER ?? "").replace(/\/$/, "")) {
-      throw new BadRequestException("Government identities must use the configured OIDC issuer.");
-    }
     this.assertRoleDelegation(input.roleCodes, actor);
     const permissions = await this.permissionsFor(input.roleCodes);
     await this.assertScopes(input.geographyScopes, actor);
+    const temporaryPassword = generateTemporaryPassword();
+    const passwordHash = await hashPassword(temporaryPassword);
     try {
-      return await withMongoTransaction(async (session) => {
+      const created = await withMongoTransaction(async (session) => {
         const [user] = await GovernmentUserModel.create([{
-          oidcIssuer: input.issuer.replace(/\/$/, ""),
-          oidcSubject: input.subject,
           email: input.email,
+          passwordHash,
+          mustChangePassword: true,
           displayName: input.displayName,
           status: "INVITED",
           roleCodes: input.roleCodes,
@@ -73,8 +73,9 @@ export class AdminUsersService {
         }], { session });
         return { id: user.id, status: "INVITED", roleCodes: input.roleCodes, geographyScopes: input.geographyScopes };
       });
+      return { ...created, temporaryPassword, mustChangePassword: true };
     } catch (error: unknown) {
-      if (isMongoConflict(error)) throw new ConflictException("The OIDC identity or email is already provisioned.");
+      if (isMongoConflict(error)) throw new ConflictException("A government user with this email is already provisioned.");
       throw error;
     }
   }
@@ -98,9 +99,10 @@ export class AdminUsersService {
     this.assertRoleDelegation(parsed.data.roleCodes, actor);
     await this.assertScopes(parsed.data.geographyScopes, actor);
     const permissions = await this.permissionsFor(parsed.data.roleCodes);
+    const visibility = await this.visibleUsersFilter(actor);
     return withMongoTransaction(async (session) => {
-      const user = await GovernmentUserModel.findById(userId).session(session).exec();
-      if (!user) throw new NotFoundException("Government user not found.");
+      const user = await GovernmentUserModel.findOne({ _id: userId, ...visibility }).session(session).exec();
+      if (!user) throw new NotFoundException("Government user not found in the actor's assigned scopes.");
       await GovernmentUserModel.updateOne(
         { _id: userId },
         {
@@ -126,6 +128,47 @@ export class AdminUsersService {
       }], { session });
       return { id: userId, status: parsed.data.status, roleCodes: parsed.data.roleCodes, geographyScopes: parsed.data.geographyScopes };
     });
+  }
+
+  async resetPassword(userId: string, actor: GovernmentPrincipal, meta: Meta) {
+    if (!actor.permissions.includes("users.manage")) throw new ForbiddenException("The principal cannot manage government users.");
+    const visibility = await this.visibleUsersFilter(actor);
+    const temporaryPassword = generateTemporaryPassword();
+    const passwordHash = await hashPassword(temporaryPassword);
+    await withMongoTransaction(async (session) => {
+      const user = await GovernmentUserModel.findOne({ _id: userId, ...visibility }).session(session).select("_id status").lean().exec();
+      if (!user) throw new NotFoundException("Government user not found in the actor's assigned scopes.");
+      const status = typeof user.status === "string" ? user.status : "";
+      if (status !== "ACTIVE" && status !== "INVITED") {
+        throw new BadRequestException("Only active or invited users can receive a password reset.");
+      }
+      const updated = await GovernmentUserModel.updateOne(
+        { _id: userId, status },
+        {
+          $set: {
+            passwordHash,
+            mustChangePassword: true,
+            passwordChangedAt: null,
+            mfaSecretCiphertext: null,
+            mfaEnrolledAt: null,
+          },
+          $inc: { authSessionVersion: 1 },
+        },
+        { session },
+      ).exec();
+      if (updated.modifiedCount !== 1) throw new NotFoundException("Government user changed before the password reset completed.");
+      await AuditLogModel.create([{
+        actorUserId: actor.userId,
+        action: "users.reset_password",
+        resourceType: "government_user",
+        resourceId: userId,
+        outcome: "SUCCESS",
+        sourceIp: isIP(meta.sourceIp) ? meta.sourceIp : null,
+        userAgent: meta.userAgent.slice(0, 512),
+        details: { mfaReset: true },
+      }], { session });
+    });
+    return { id: userId, temporaryPassword, mustChangePassword: true, mfaReset: true };
   }
 
   private assertRoleDelegation(roleCodes: string[], actor: GovernmentPrincipal): void {

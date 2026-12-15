@@ -30,6 +30,12 @@ export class AdminUsersController {
     return this.users.create(body, actor(request), meta(request));
   }
 
+  @Post(":id/reset-password")
+  @RequirePermission("users.manage")
+  resetPassword(@Param("id", new ParseUUIDPipe()) id: string, @Req() request: AuthenticatedRequest) {
+    return this.users.resetPassword(id, actor(request), meta(request));
+  }
+
   @Patch(":id/access")
   @RequirePermission("users.manage")
   updateAccess(@Param("id", new ParseUUIDPipe()) id: string, @Body() body: unknown, @Req() request: AuthenticatedRequest) {

@@ -22,12 +22,33 @@ const GeographySchema: Schema = new Schema({
   importedAt: Date,
   isActive: { type: Boolean, default: true },
 }, timestamps);
-GeographySchema.index({ code: 1 }, { unique: true });
-GeographySchema.index({ parentId: 1, code: 1 }, { unique: true, partialFilterExpression: { parentId: { $type: "string" } } });
 GeographySchema.index({ ancestors: 1, isActive: 1 });
-export const CountyModel = model("County", GeographySchema);
-export const SubCountyModel = model("SubCounty", GeographySchema);
-export const WardModel = model("Ward", GeographySchema);
+GeographySchema.index({ geometry: "2dsphere" });
+const CountySchema = GeographySchema.clone();
+const SubCountySchema = GeographySchema.clone();
+const WardSchema = GeographySchema.clone();
+CountySchema.index({ code: 1 }, { unique: true });
+SubCountySchema.index({ parentId: 1, code: 1 }, { unique: true, partialFilterExpression: { parentId: { $type: "string" } } });
+WardSchema.index({ parentId: 1, code: 1 }, { unique: true, partialFilterExpression: { parentId: { $type: "string" } } });
+export const CountyModel = model("County", CountySchema);
+export const SubCountyModel = model("SubCounty", SubCountySchema);
+export const WardModel = model("Ward", WardSchema);
+
+const GeographyImportSchema: Schema = new Schema({
+  _id: { type: String, default: uuid },
+  sourceName: { type: String, required: true },
+  sourceVersion: { type: String, required: true },
+  licence: { type: String, required: true },
+  approvalReference: { type: String, required: true },
+  datasetChecksum: { type: String, required: true },
+  countyCount: { type: Number, min: 0, required: true },
+  subCountyCount: { type: Number, min: 0, required: true },
+  wardCount: { type: Number, min: 0, required: true },
+  importedBy: { type: String, required: true },
+  importedAt: { type: Date, default: Date.now },
+}, timestamps);
+GeographyImportSchema.index({ sourceName: 1, sourceVersion: 1, datasetChecksum: 1 }, { unique: true });
+export const GeographyImportModel = model("GeographyImport", GeographyImportSchema);
 
 const SchoolSchema: Schema = new Schema({
   _id: { type: String, default: uuid },
@@ -38,6 +59,11 @@ const SchoolSchema: Schema = new Schema({
   levels: { type: [String], required: true },
   status: { type: String, default: "PENDING_VERIFICATION" },
   approvalStatus: { type: String, default: "DRAFT" },
+  submittedAt: { type: Date, default: null },
+  reviewedAt: { type: Date, default: null },
+  reviewedBy: { type: String, default: null },
+  approvedAt: { type: Date, default: null },
+  approvedBy: { type: String, default: null },
   categoryId: { type: String, default: null },
   countyId: { type: String, required: true },
   subCountyId: { type: String, required: true },
@@ -67,6 +93,15 @@ SchoolSchema.index({ name: "text", officialCode: "text" });
 SchoolSchema.index({ location: "2dsphere" });
 SchoolSchema.index({ "identifiers.issuer": 1, "identifiers.identifierType": 1, "identifiers.normalizedValue": 1 }, { unique: true, sparse: true });
 export const SchoolModel = model("School", SchoolSchema);
+
+const SchoolCategorySchema: Schema = new Schema({
+  _id: { type: String, default: uuid },
+  code: { type: String, required: true, unique: true, uppercase: true, trim: true },
+  name: { type: String, required: true, trim: true },
+  description: { type: String, default: null },
+  isActive: { type: Boolean, default: true },
+}, timestamps);
+export const SchoolCategoryModel = model("SchoolCategory", SchoolCategorySchema);
 
 const ReviewSchema: Schema = new Schema({
   _id: { type: String, default: uuid },
@@ -389,9 +424,10 @@ export const ReconciliationModel = model("Reconciliation", ReconciliationSchema)
 
 const GovernmentUserSchema: Schema = new Schema({
   _id: { type: String, default: uuid },
-  oidcIssuer: { type: String, required: true },
-  oidcSubject: { type: String, required: true },
   email: { type: String, default: null, lowercase: true, trim: true },
+  passwordHash: { type: String, default: null, select: false },
+  mustChangePassword: { type: Boolean, default: false },
+  passwordChangedAt: { type: Date, default: null },
   displayName: { type: String, required: true, trim: true },
   status: { type: String, enum: ["INVITED", "ACTIVE", "SUSPENDED", "DISABLED"], default: "INVITED" },
   roleCodes: { type: [String], default: [] },
@@ -399,9 +435,9 @@ const GovernmentUserSchema: Schema = new Schema({
   geographyScopes: { type: [Schema.Types.Mixed], default: [] },
   authSessionVersion: { type: Number, min: 1, default: 1 },
   mfaEnrolledAt: { type: Date, default: null },
+  mfaSecretCiphertext: { type: String, default: null, select: false },
   lastAuthenticatedAt: { type: Date, default: null },
 }, timestamps);
-GovernmentUserSchema.index({ oidcIssuer: 1, oidcSubject: 1 }, { unique: true });
 GovernmentUserSchema.index({ email: 1 }, { unique: true, partialFilterExpression: { email: { $type: "string" } } });
 GovernmentUserSchema.index({ roleCodes: 1, status: 1 });
 export const GovernmentUserModel = model("GovernmentUser", GovernmentUserSchema);

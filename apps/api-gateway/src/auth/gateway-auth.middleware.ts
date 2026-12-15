@@ -41,6 +41,9 @@ export function gatewayAuthMiddleware(auth: GovernmentAuthService) {
           displayName: session.displayName,
           email: session.email,
           mfaVerified: session.mfaVerified,
+          mustChangePassword: session.mustChangePassword,
+          mfaSetupRequired: session.mfaSetupRequired,
+          mfaRequired: session.mfaRequired,
           expiresAt: session.expiresAt,
         };
         const remaining = Math.max(1, Math.floor((Date.parse(session.expiresAt) - Date.now()) / 1000));

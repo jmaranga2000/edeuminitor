@@ -11,13 +11,11 @@
     "test": "tsx --test src/event-utils.test.ts"
   },
   "dependencies": {
-    "@edumonitor/contracts": "workspace:*",
-    "amqplib": "^0.10.9",
-    "pg": "^8.13.1"
+    "@edumonitor/contracts": "*",
+    "amqplib": "^0.10.9"
   },
   "devDependencies": {
     "@types/amqplib": "^0.10.7",
-    "@types/pg": "^8.11.10",
     "@types/node": "^20.17.0",
     "tsx": "^4.19.0",
     "typescript": "^5.8.3"

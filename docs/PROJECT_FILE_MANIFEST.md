@@ -196,7 +196,7 @@ This inventory covers the EduMonitor project and the Phase 5 ingestion additions
 - packages/testing/package.json
 - packages/validation/README.md
 - packages/validation/package.json
-- pnpm-workspace.yaml
+- package.json workspaces configuration
 - tsconfig.base.json
 - turbo.json
 - workers/attendance-aggregation-worker/README.md

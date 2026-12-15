@@ -9,9 +9,7 @@ const UserGeographyScopeSchema = z.discriminatedUnion("level", [
 ]);
 
 const GovernmentUserFields = {
-  issuer: z.string().url().max(500),
-  subject: z.string().trim().min(1).max(255),
-  email: z.string().email().max(320).nullable(),
+  email: z.string().trim().toLowerCase().email().max(320),
   displayName: z.string().trim().min(1).max(200),
   roleCodes: z.array(z.string().regex(/^[A-Z][A-Z0-9_]*$/)).min(1).max(20).refine((values) => new Set(values).size === values.length, "Roles must be unique."),
   geographyScopes: z.array(UserGeographyScopeSchema).max(100),

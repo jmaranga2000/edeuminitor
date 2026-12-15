@@ -3,14 +3,14 @@
 ## Blocking dependencies
 
 1. An official administrative geography source (counties, sub-counties, wards, stable codes, boundary geometries) must be identified and approved before seeding. No values are fabricated.
-2. Docker is not installed or discoverable in the current environment, so Compose startup and live service/migration checks remain pending. pnpm 10 and the lockfile are available.
-3. Government OIDC realm/client configuration, administrator MFA policy, approved roles, and geographical scopes need government identity-owner decisions.
+2. Docker is not installed or discoverable in the current environment, so Compose startup and live service/migration checks remain pending. npm 11 and package-lock.json are available.
+3. Production local-auth encryption-key custody, initial administrator bootstrap, approved roles, and geographical scopes need government owner decisions.
 4. Government data-sharing authority, school onboarding approval, controller/processor roles, and DPIA must be established before live data ingestion.
 5. Production domains, cloud region/data-localization evidence, KMS, object storage, and notification providers remain unconfigured.
 6. The EduCBE source code exists in multiple local folders and uses MongoDB/Mongoose, but the authoritative checkout and field mappings are unconfirmed. The push API contract is implemented but needs owner approval; source-side outbox/read APIs, dedicated credentials, callback registration, and a tested sandbox are still required.
 7. Initial pilot roster and authorized school registry identifiers were not supplied.
 8. No workload estimates or retention approval were supplied for selecting partition boundaries or automated data-retention actions.
-9. ~~A pnpm lockfile must be generated and committed once pnpm is available; the CI install currently allows lockfile generation.~~ Resolved: pnpm 10 and the lockfile are now available.
+9. Resolved: npm workspaces are configured and package-lock.json is generated for reproducible installs.
 10. A CD provider, deployment target, cloud region, and localization evidence have not been selected; only CI is implemented. Staging and production environments are not provisioned.
 
 ## Engineering constraints
@@ -28,7 +28,7 @@ These are code gaps in the current source tree, separate from the external appro
 3. Precomputed analytics/reporting projections, async PDF/Excel/CSV generation, and private signed downloads.
 4. Data-backed national/county/sub-county/school dashboards and interactive maps. The existing portal covers registry, geography browsing, and integration management only.
 5. OpenAPI 3.1 endpoint documentation and generated API clients.
-6. Remaining PostgreSQL-owned registry, geospatial, and event-inbox migration to MongoDB where the approved architecture still requires it. The registry currently remains PostgreSQL and the event inbox consumer writes to PostgreSQL.
+6. Review existing records and legacy migration artifacts before the MongoDB-only production cutover. The current application runtime no longer uses PostgreSQL.
 7. Production-readiness work in Phase 8: live Docker/infrastructure validation, staging, load/security/restore tests, observability deployment, and approved cloud provisioning.
 
 The EduMonitor-side MongoDB transactional outbox and RabbitMQ publisher for accepted push requests are implemented. Live MongoDB/RabbitMQ delivery has not been exercised in this environment, so this is source-complete rather than runtime-verified.

@@ -1,10 +1,10 @@
 # Local Development
 
-1. Install Node.js 20.19+, pnpm 10, and Docker Desktop.
-2. Copy .env.example to .env and replace the example values with unique local-only passwords.
-3. Run pnpm install.
-4. Run pnpm infra:up and wait for MongoDB, PostgreSQL, Redis, and RabbitMQ health checks. On a fresh PostgreSQL volume, the init script creates a separate least-privilege Keycloak database role and database; PostgreSQL is retained only for Keycloak.
-5. Run pnpm db:seed to initialize MongoDB government roles and permissions.
-6. Do not start the full workspace yet: registry, geospatial, integration, and event-processing services still use legacy PostgreSQL repositories, while the example environment is configured for MongoDB application data. Finish the application database migration before treating this configuration as runnable.
+1. Install dependencies with npm ci.
+2. Copy .env.example to .env and set Redis/RabbitMQ credentials plus a private AUTH_ENCRYPTION_KEY. Generate the key with openssl rand -hex 32.
+3. Start MongoDB, Redis, and RabbitMQ with npm run infra:up.
+4. Seed roles with npm run db:seed.
+5. Set BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_NAME, then run npm run auth:bootstrap-admin. Save the one-time temporary password.
+6. Start the portal and monolith API with npm run dev. The first sign-in requires a new password and TOTP enrollment for the initial administrator.
 
-MongoDB is exposed on 27017, PostgreSQL on 5432, Redis on 6379, RabbitMQ AMQP/management on 5672/15672, and Keycloak on 8080. Do not expose these ports to public networks. The API gateway uses the configured service URLs for registry/geospatial/integration (ports 4101-4103) and attendance/enrollment/staff/finance services (ports 4104-4107).
+The local Compose stack exposes MongoDB on 27017, Redis on 6379, and RabbitMQ AMQP/management on 5672/15672. Do not expose these ports to public networks. Keycloak and PostgreSQL are not required by the runtime.

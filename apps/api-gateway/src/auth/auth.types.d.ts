@@ -12,6 +12,9 @@ declare global {
         displayName: string;
         email: string | null;
         mfaVerified: boolean;
+        mustChangePassword: boolean;
+        mfaSetupRequired: boolean;
+        mfaRequired: boolean;
         expiresAt: string;
       };
     }

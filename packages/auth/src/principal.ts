@@ -40,6 +40,18 @@ export function schoolScopeFilter(scopes: readonly GeographyScope[]): Record<str
   return clauses.length ? { $or: clauses } : { _id: { $exists: false } };
 }
 
+export function schoolRecordScopeFilter(scopes: readonly GeographyScope[]): Record<string, unknown> {
+  if (scopes.some((scope) => scope.level === "NATIONAL")) return {};
+  const clauses = scopes.flatMap((scope): Record<string, unknown>[] => {
+    if (scope.level === "COUNTY") return [{ countyId: scope.countyId }];
+    if (scope.level === "SUB_COUNTY") return [{ subCountyId: scope.subCountyId }];
+    if (scope.level === "WARD") return [{ wardId: scope.wardId }];
+    if (scope.level === "SCHOOL") return [{ _id: scope.schoolId }];
+    return [];
+  });
+  return clauses.length ? { $or: clauses } : { _id: { $exists: false } };
+}
+
 export function schoolScopePredicate(
   alias: string,
   scopes: readonly GeographyScope[],

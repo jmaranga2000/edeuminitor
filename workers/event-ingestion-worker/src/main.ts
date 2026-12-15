@@ -1,8 +1,8 @@
 import "dotenv/config";
 import type { ConfirmChannel, ChannelModel } from "amqplib";
-import { closeMongo, connectMongo, createDatabasePool } from "@edumonitor/database";
+import { closeMongo, connectMongo } from "@edumonitor/database";
 import { connectRabbitMq, declareMessagingTopology, QUEUES } from "@edumonitor/messaging";
-import { consumeEvent, publishPendingMongoOutbox, publishPendingOutbox } from "./event-worker.js";
+import { consumeEvent, publishPendingMongoOutbox } from "./event-worker.js";
 
 function rabbitUrl(): string {
   const url = process.env.RABBITMQ_URL;
@@ -16,7 +16,6 @@ function logError(context: string, error: unknown): void {
 }
 
 async function main(): Promise<void> {
-  const pool = createDatabasePool({ applicationName: "edumonitor-event-ingestion-worker" });
   let connection: ChannelModel | null = null;
   let channel: ConfirmChannel | null = null;
   try {
@@ -30,7 +29,7 @@ async function main(): Promise<void> {
       QUEUES.ingestion,
       (message) => {
         if (!message) return;
-        void consumeEvent(workerChannel, pool, message).catch((error: unknown) => {
+        void consumeEvent(workerChannel, message).catch((error: unknown) => {
           logError("Event consumer failed", error);
           try {
             workerChannel.nack(message, false, true);
@@ -47,10 +46,7 @@ async function main(): Promise<void> {
     const timer = setInterval(() => {
       if (publishing || shuttingDown) return;
       publishing = true;
-      void Promise.all([
-        publishPendingOutbox(workerChannel, pool),
-        publishPendingMongoOutbox(workerChannel),
-      ])
+      void publishPendingMongoOutbox(workerChannel)
         .catch((error: unknown) => logError("Outbox publisher failed", error))
         .finally(() => { publishing = false; });
     }, 1_000);
@@ -62,7 +58,6 @@ async function main(): Promise<void> {
       clearInterval(timer);
       await workerChannel.close().catch((error: unknown) => logError("Could not close the RabbitMQ channel", error));
       await workerConnection.close().catch((error: unknown) => logError("Could not close the RabbitMQ connection", error));
-      await pool.end().catch((error: unknown) => logError("Could not close the database pool", error));
       await closeMongo().catch((error: unknown) => logError("Could not close MongoDB", error));
     };
 
@@ -80,13 +75,11 @@ async function main(): Promise<void> {
         void stop(1);
       }
     });
-    pool.on("error", (error: Error) => logError("Database pool error", error));
     process.once("SIGINT", () => { void stop(0); });
     process.once("SIGTERM", () => { void stop(0); });
   } catch (error: unknown) {
     if (channel) await channel.close().catch((closeError: unknown) => logError("Could not close the RabbitMQ channel", closeError));
     if (connection) await connection.close().catch((closeError: unknown) => logError("Could not close the RabbitMQ connection", closeError));
-    await pool.end().catch((closeError: unknown) => logError("Could not close the database pool", closeError));
     await closeMongo().catch((closeError: unknown) => logError("Could not close MongoDB", closeError));
     throw error;
   }

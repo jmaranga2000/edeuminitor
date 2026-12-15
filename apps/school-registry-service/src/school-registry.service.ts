@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   BadRequestException,
   ConflictException,
@@ -5,13 +6,23 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { Pool, type PoolClient } from "pg";
+import {
+  AuditLogModel,
+  CountyModel,
+  SchoolCategoryModel,
+  SchoolIntegrationModel,
+  SchoolModel,
+  SchoolReviewModel,
+  SubCountyModel,
+  WardModel,
+  enqueueMongoOutboxEvent,
+  withMongoTransaction,
+} from "@edumonitor/database";
 import {
   canManageSchoolLocation,
-  schoolScopePredicate,
+  schoolRecordScopeFilter,
   type GovernmentPrincipal,
 } from "@edumonitor/auth";
-import { enqueueOutboxEvent } from "@edumonitor/messaging";
 import type {
   CreateSchoolInput,
   SchoolListQuery,
@@ -19,383 +30,288 @@ import type {
   UpdateSchoolInput,
 } from "@edumonitor/contracts";
 
-type SchoolRow = {
-  id: string;
-  officialCode: string | null;
+type DbRecord = Record<string, unknown>;
+type SchoolDocument = DbRecord & {
+  _id: string;
+  officialCode?: string | null;
   name: string;
   ownership: string;
   level: string;
   levels: string[];
-  operationalStatus: string;
+  status: string;
   approvalStatus: string;
-  lastReviewAction: string | null;
-  lastReviewReason: string | null;
-  lastReviewedAt: Date | null;
-  categoryId: string | null;
+  categoryId?: string | null;
   countyId: string;
   subCountyId: string;
   wardId: string;
-  countyName: string | null;
-  subCountyName: string | null;
-  wardName: string | null;
-  physicalAddress: string | null;
-  locality: string | null;
+  location?: { type: "Point"; coordinates: number[] } | null;
+  physicalAddress?: string | null;
+  locality?: string | null;
   instructionMode: string;
-  latitude: number | null;
-  longitude: number | null;
   registeredAt: Date;
-  lastSuccessfulSyncAt: Date | null;
-  integrationStatus: string;
+  integrationSnapshot?: { status?: string; lastSuccessfulSyncAt?: Date | null };
+  identifiers?: Array<{ issuer: string; identifierType: string; identifierValue: string; normalizedValue: string }>;
   createdAt: Date;
   updatedAt: Date;
 };
+type GeographyDocument = DbRecord & { _id: string; code: string; name: string; parentId?: string | null; isActive: boolean };
+type Cursor = { createdAt: string; id: string };
 
-type Cursor = {
-  createdAt: string;
-  id: string;
-};
+function record(value: unknown): DbRecord {
+  return typeof value === "object" && value !== null ? value as DbRecord : {};
+}
 
-type ExistingSchool = {
-  id: string;
-  status: string;
-  approvalStatus: string;
-  countyId: string;
-  subCountyId: string;
-  wardId: string;
-  latitude: number | null;
-  longitude: number | null;
-};
+function combine(filters: Record<string, unknown>[]): Record<string, unknown> {
+  if (filters.length === 0) return {};
+  if (filters.length === 1) return filters[0]!;
+  return { $and: filters };
+}
 
-const SCHOOL_SELECT = [
-  "SELECT s.id, s.official_code AS \"officialCode\", s.name, s.ownership, s.level,",
-  "COALESCE(array_agg(DISTINCT sl.level_code) FILTER (WHERE sl.level_code IS NOT NULL), '{}') AS levels,",
-  "s.status AS \"operationalStatus\", s.approval_status AS \"approvalStatus\", s.category_id AS \"categoryId\",",
-  "lastReview.action AS \"lastReviewAction\", lastReview.reason AS \"lastReviewReason\", lastReview.created_at AS \"lastReviewedAt\",",
-  "s.county_id AS \"countyId\", s.sub_county_id AS \"subCountyId\", s.ward_id AS \"wardId\",",
-  "gc.name AS \"countyName\", gsc.name AS \"subCountyName\", gw.name AS \"wardName\",",
-  "s.physical_address AS \"physicalAddress\", s.locality, s.instruction_mode AS \"instructionMode\",",
-  "ST_Y(s.location::geometry) AS latitude, ST_X(s.location::geometry) AS longitude,",
-  "s.registered_at AS \"registeredAt\", integration.last_successful_sync_at AS \"lastSuccessfulSyncAt\",",
-  "COALESCE(integration.integration_status, 'NOT_CONNECTED') AS \"integrationStatus\",",
-  "s.created_at AS \"createdAt\", s.updated_at AS \"updatedAt\"",
-  "FROM registry.schools s",
-  "LEFT JOIN geo.counties gc ON gc.id = s.county_id",
-  "LEFT JOIN geo.sub_counties gsc ON gsc.id = s.sub_county_id",
-  "LEFT JOIN geo.wards gw ON gw.id = s.ward_id",
-  "LEFT JOIN LATERAL (SELECT r.action, r.reason, r.created_at FROM registry.school_registration_reviews r WHERE r.school_id = s.id ORDER BY r.created_at DESC, r.id DESC LIMIT 1) lastReview ON true",
-  "LEFT JOIN registry.school_levels sl ON sl.school_id = s.id",
-  "LEFT JOIN registry.school_integration_snapshots integration ON integration.school_id = s.id",
-].join(" ");
-
-function isUniqueViolation(error: unknown): boolean {
-  return typeof error === "object" && error !== null && "code" in error &&
-    (error as { code?: unknown }).code === "23505";
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 function decodeCursor(token: string): Cursor {
   try {
     const value: unknown = JSON.parse(Buffer.from(token, "base64url").toString("utf8"));
-    if (
-      typeof value === "object" && value !== null &&
+    if (typeof value === "object" && value !== null &&
       "createdAt" in value && typeof value.createdAt === "string" &&
-      "id" in value && typeof value.id === "string"
-    ) {
+      "id" in value && typeof value.id === "string" &&
+      Number.isFinite(Date.parse(value.createdAt))) {
       return { createdAt: value.createdAt, id: value.id };
     }
   } catch {
-    // A malformed cursor is handled as a client error below.
+    // Invalid cursor tokens are reported as a client error below.
   }
   throw new BadRequestException("Invalid school pagination cursor.");
 }
 
+function isDuplicateKey(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "code" in error &&
+    (error as { code?: unknown }).code === 11000;
+}
+
+function schoolScope(actor: GovernmentPrincipal): Record<string, unknown> {
+  return schoolRecordScopeFilter(actor.geographyScopes);
+}
+
 @Injectable()
 export class SchoolRegistryService {
-  constructor(private readonly pool: Pool) {}
-
-  async create(input: CreateSchoolInput, actor: GovernmentPrincipal): Promise<SchoolRow> {
+  async create(input: CreateSchoolInput, actor: GovernmentPrincipal) {
     if (!canManageSchoolLocation(actor.geographyScopes, input)) {
       throw new ForbiddenException("The school location is outside the actor's assigned geography.");
     }
 
-    return this.transaction(async (client) => {
-      await this.assertActiveGeography(client, input.countyId, input.subCountyId, input.wardId);
-      await this.assertNoPossibleDuplicate(client, input.name, input.wardId, input.officialCode ?? null);
-      if (input.categoryId) await this.assertActiveCategory(client, input.categoryId);
-      const primaryLevel = input.levels.length > 1 ? "COMBINED" : input.levels[0]!;
-      const inserted = await client.query<{ id: string }>(
-        "INSERT INTO registry.schools " +
-          "(official_code, name, ownership, level, category_id, county_id, sub_county_id, ward_id, " +
-          "location, physical_address, locality, instruction_mode, status, approval_status, registered_at) " +
-          "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, " +
-          "CASE WHEN $9::double precision IS NULL THEN NULL " +
-          "ELSE ST_SetSRID(ST_MakePoint($10::double precision, $9::double precision), 4326)::geography END, " +
-          "$11, $12, $13, 'PENDING_VERIFICATION', 'DRAFT', now()) RETURNING id",
-        [
-          input.officialCode ?? null,
-          input.name,
-          input.ownership,
-          primaryLevel,
-          input.categoryId ?? null,
-          input.countyId,
-          input.subCountyId,
-          input.wardId,
-          input.latitude ?? null,
-          input.longitude ?? null,
-          input.physicalAddress,
-          input.locality ?? null,
-          input.instructionMode,
-        ],
-      );
-      const schoolId = inserted.rows[0]?.id;
-      if (!schoolId) throw new Error("School registration insert returned no ID.");
+    try {
+      const schoolId = randomUUID();
+      await withMongoTransaction(async (session) => {
+        await this.assertActiveGeography(input.countyId, input.subCountyId, input.wardId, session);
+        if (input.categoryId) await this.assertActiveCategory(input.categoryId, session);
+        await this.assertNoPossibleDuplicate(input.name, input.wardId, input.officialCode ?? null, undefined, session);
 
-      await client.query(
-        "INSERT INTO registry.school_levels (school_id, level_code) SELECT $1, level_items.level_code FROM unnest($2::text[]) AS level_items(level_code)",
-        [schoolId, input.levels],
-      );
-      await this.insertIdentifiers(client, schoolId, input.identifiers);
-      await this.writeAudit(client, actor, "school.registration.created", schoolId, { approvalStatus: "DRAFT" });
-      return this.getByIdWithClient(client, schoolId, actor);
-    }).catch((error: unknown) => {
-      if (isUniqueViolation(error)) {
+        const school = (await SchoolModel.create([{
+          _id: schoolId,
+          officialCode: input.officialCode ?? null,
+          name: input.name,
+          ownership: input.ownership,
+          level: input.levels.length > 1 ? "COMBINED" : input.levels[0]!,
+          levels: input.levels,
+          status: "PENDING_VERIFICATION",
+          approvalStatus: "DRAFT",
+          categoryId: input.categoryId ?? null,
+          countyId: input.countyId,
+          subCountyId: input.subCountyId,
+          wardId: input.wardId,
+          ...(input.latitude !== undefined && input.longitude !== undefined
+            ? { location: { type: "Point", coordinates: [input.longitude, input.latitude] } }
+            : {}),
+          physicalAddress: input.physicalAddress,
+          locality: input.locality ?? null,
+          instructionMode: input.instructionMode,
+          registeredAt: new Date(),
+          identifiers: input.identifiers.map((identifier) => ({
+            ...identifier,
+            normalizedValue: identifier.identifierValue.trim().toLocaleLowerCase("en"),
+          })),
+        }], { session }))[0];
+        if (!school) throw new Error("School registration insert returned no record.");
+        await this.writeAudit(session, actor, "school.registration.created", schoolId, { approvalStatus: "DRAFT" });
+        return schoolId;
+      });
+      return this.getById(schoolId, actor);
+    } catch (error: unknown) {
+      if (isDuplicateKey(error)) {
         throw new ConflictException("A school with one of these registry identifiers already exists.");
       }
       throw error;
-    });
+    }
   }
 
   async list(query: SchoolListQuery, actor: GovernmentPrincipal): Promise<{
-    items: SchoolRow[];
+    items: Array<Record<string, unknown>>;
     nextCursor: string | null;
     limit: number;
   }> {
-    const scope = schoolScopePredicate("s", actor.geographyScopes);
-    const values: (string | number | null)[] = [...scope.values];
-    const where = [scope.sql];
-
-    const filters: Array<[string | undefined, string]> = [
-      [query.approvalStatus, "s.approval_status ="],
-      [query.operationalStatus, "s.status ="],
-      [query.ownership, "s.ownership ="],
-      [query.instructionMode, "s.instruction_mode ="],
-      [query.countyId, "s.county_id ="],
-      [query.subCountyId, "s.sub_county_id ="],
-      [query.wardId, "s.ward_id ="],
-    ];
-    for (const [value, expression] of filters) {
-      if (value !== undefined) {
-        values.push(value);
-        where.push(expression + " $" + values.length);
-      }
-    }
+    const filters: Record<string, unknown>[] = [schoolScope(actor)];
+    if (query.approvalStatus) filters.push({ approvalStatus: query.approvalStatus });
+    if (query.operationalStatus) filters.push({ status: query.operationalStatus });
+    if (query.ownership) filters.push({ ownership: query.ownership });
+    if (query.instructionMode) filters.push({ instructionMode: query.instructionMode });
+    if (query.countyId) filters.push({ countyId: query.countyId });
+    if (query.subCountyId) filters.push({ subCountyId: query.subCountyId });
+    if (query.wardId) filters.push({ wardId: query.wardId });
     if (query.level) {
-      values.push(query.level);
-      const parameter = "$" + values.length;
-      if (query.level === "COMBINED") {
-        where.push("s.level = " + parameter);
-      } else if (query.level === "SECONDARY") {
-        where.push(
-          "(s.level IN ('SECONDARY', 'JUNIOR_SECONDARY', 'SENIOR_SECONDARY') OR " +
-          "EXISTS (SELECT 1 FROM registry.school_levels level_filter WHERE level_filter.school_id = s.id " +
-          "AND level_filter.level_code IN ('JUNIOR_SECONDARY', 'SENIOR_SECONDARY')))",
-        );
-      } else {
-        where.push(
-          "(s.level = " + parameter + " OR EXISTS (SELECT 1 FROM registry.school_levels level_filter " +
-          "WHERE level_filter.school_id = s.id AND level_filter.level_code = " + parameter + "))",
-        );
-      }
+      if (query.level === "COMBINED") filters.push({ level: "COMBINED" });
+      else if (query.level === "SECONDARY") filters.push({ $or: [
+        { level: { $in: ["SECONDARY", "JUNIOR_SECONDARY", "SENIOR_SECONDARY"] } },
+        { levels: { $in: ["JUNIOR_SECONDARY", "SENIOR_SECONDARY"] } },
+      ] });
+      else filters.push({ $or: [{ level: query.level }, { levels: query.level }] });
     }
     if (query.search) {
-      values.push("%" + query.search.replace(/[\\%_]/g, "\\$&") + "%");
-      where.push("(s.name ILIKE $" + values.length + " ESCAPE E'\\\\' OR s.official_code ILIKE $" + values.length + " ESCAPE E'\\\\')");
+      const search = new RegExp(escapeRegex(query.search), "i");
+      filters.push({ $or: [{ name: search }, { officialCode: search }] });
     }
-
     if (query.cursor) {
       const cursor = decodeCursor(query.cursor);
-      values.push(cursor.createdAt, cursor.id);
-      where.push("(s.created_at < $" + (values.length - 1) + " OR (s.created_at = $" + (values.length - 1) + " AND s.id < $" + values.length + "))");
+      filters.push({ $or: [
+        { createdAt: { $lt: new Date(cursor.createdAt) } },
+        { createdAt: new Date(cursor.createdAt), _id: { $lt: cursor.id } },
+      ] });
     }
 
-    values.push(query.limit + 1);
-    const result = await this.pool.query<SchoolRow>(
-      SCHOOL_SELECT + " WHERE " + where.map((item) => "(" + item + ")").join(" AND ") +
-        " GROUP BY s.id, gc.name, gsc.name, gw.name, lastReview.action, lastReview.reason, lastReview.created_at, integration.last_successful_sync_at, integration.integration_status" +
-        " ORDER BY s.created_at DESC, s.id DESC LIMIT $" + values.length,
-      values,
-    );
-
-    const hasMore = result.rows.length > query.limit;
-    const items = hasMore ? result.rows.slice(0, query.limit) : result.rows;
-    const last = items.at(-1);
-    const nextCursor = hasMore && last
-      ? Buffer.from(JSON.stringify({ createdAt: last.createdAt.toISOString(), id: last.id }), "utf8").toString("base64url")
-      : null;
-    return { items, nextCursor, limit: query.limit };
+    const rows = await SchoolModel.find(combine(filters)).sort({ createdAt: -1, _id: -1 })
+      .limit(query.limit + 1).lean().exec();
+    const hasMore = rows.length > query.limit;
+    const page = (hasMore ? rows.slice(0, query.limit) : rows) as unknown as SchoolDocument[];
+    const last = page.at(-1);
+    return {
+      items: await this.formatSchools(page),
+      nextCursor: hasMore && last
+        ? Buffer.from(JSON.stringify({ createdAt: last.createdAt.toISOString(), id: last._id }), "utf8").toString("base64url")
+        : null,
+      limit: query.limit,
+    };
   }
 
-  async getById(id: string, actor: GovernmentPrincipal): Promise<SchoolRow> {
-    return this.getByIdWithClient(this.pool, id, actor);
+  async getById(id: string, actor: GovernmentPrincipal) {
+    const school = await this.findScopedSchool(id, actor);
+    return (await this.formatSchools([school]))[0]!;
   }
 
-  async update(id: string, input: UpdateSchoolInput, actor: GovernmentPrincipal): Promise<SchoolRow> {
-    return this.transaction(async (client) => {
-      const existing = await this.getExisting(client, id, actor, true);
-      if (!["DRAFT", "REJECTED"].includes(existing.approvalStatus)) {
-        throw new ConflictException("Only draft or rejected school registrations can be edited.");
-      }
-
-      const location = {
-        countyId: input.countyId ?? existing.countyId,
-        subCountyId: input.subCountyId ?? existing.subCountyId,
-        wardId: input.wardId ?? existing.wardId,
-      };
-      if (!canManageSchoolLocation(actor.geographyScopes, location)) {
-        throw new ForbiddenException("The school location is outside the actor's assigned geography.");
-      }
-      if ("countyId" in input || "subCountyId" in input || "wardId" in input) {
-        await this.assertActiveGeography(client, location.countyId, location.subCountyId, location.wardId);
-      }
-      if (input.categoryId) await this.assertActiveCategory(client, input.categoryId);
-      const current = await client.query<{ name: string; officialCode: string | null }>(
-        "SELECT name, official_code AS \"officialCode\" FROM registry.schools WHERE id = $1",
-        [id],
-      );
-      const nameForDuplicateCheck = input.name ?? current.rows[0]?.name;
-      const codeForDuplicateCheck = Object.prototype.hasOwnProperty.call(input, "officialCode")
-        ? input.officialCode ?? null
-        : current.rows[0]?.officialCode ?? null;
-      if (nameForDuplicateCheck) {
-        await this.assertNoPossibleDuplicate(client, nameForDuplicateCheck, location.wardId, codeForDuplicateCheck, id);
-      }
-
-      const latitude = "latitude" in input ? input.latitude ?? null : existing.latitude;
-      const longitude = "longitude" in input ? input.longitude ?? null : existing.longitude;
-      if ((latitude === null) !== (longitude === null)) {
-        throw new BadRequestException("Latitude and longitude must be updated together.");
-      }
-
-      const columns: Record<string, string> = {
-        officialCode: "official_code",
-        name: "name",
-        ownership: "ownership",
-        instructionMode: "instruction_mode",
-        categoryId: "category_id",
-        countyId: "county_id",
-        subCountyId: "sub_county_id",
-        wardId: "ward_id",
-        physicalAddress: "physical_address",
-        locality: "locality",
-      };
-      const values: unknown[] = [];
-      const assignments: string[] = [];
-      const inputRecord = input as unknown as Record<string, unknown>;
-      for (const [key, column] of Object.entries(columns)) {
-        if (Object.prototype.hasOwnProperty.call(inputRecord, key)) {
-          values.push(inputRecord[key] ?? null);
-          assignments.push(column + " = $" + values.length);
+  async update(id: string, input: UpdateSchoolInput, actor: GovernmentPrincipal) {
+    try {
+      await withMongoTransaction(async (session) => {
+        const existing = await this.findScopedSchool(id, actor, session);
+        if (!(["DRAFT", "REJECTED"] as string[]).includes(existing.approvalStatus)) {
+          throw new ConflictException("Only draft or rejected school registrations can be edited.");
         }
-      }
 
-      if ("latitude" in input || "longitude" in input) {
-        values.push(longitude, latitude);
-        const lonParameter = values.length - 1;
-        const latParameter = values.length;
-        assignments.push(
-          "location = CASE WHEN $" + latParameter + "::double precision IS NULL THEN NULL " +
-          "ELSE ST_SetSRID(ST_MakePoint($" + lonParameter + "::double precision, $" + latParameter + "::double precision), 4326)::geography END",
-        );
-      }
+        const location = {
+          countyId: input.countyId ?? existing.countyId,
+          subCountyId: input.subCountyId ?? existing.subCountyId,
+          wardId: input.wardId ?? existing.wardId,
+        };
+        if (!canManageSchoolLocation(actor.geographyScopes, location)) {
+          throw new ForbiddenException("The school location is outside the actor's assigned geography.");
+        }
+        if ("countyId" in input || "subCountyId" in input || "wardId" in input) {
+          await this.assertActiveGeography(location.countyId, location.subCountyId, location.wardId, session);
+        }
+        if (input.categoryId) await this.assertActiveCategory(input.categoryId, session);
 
-      if (input.levels) {
-        values.push(input.levels.length > 1 ? "COMBINED" : input.levels[0]!);
-        assignments.push("level = $" + values.length);
-      }
-      if (assignments.length) {
-        values.push(id);
-        const idParameter = values.length;
-        const scope = schoolScopePredicate("s", actor.geographyScopes, idParameter + 1);
-        values.push(...scope.values);
-        await client.query(
-          "UPDATE registry.schools s SET " + assignments.join(", ") +
-            ", approval_status = CASE WHEN s.approval_status = 'REJECTED' THEN 'DRAFT' ELSE s.approval_status END" +
-            ", submitted_at = CASE WHEN s.approval_status = 'REJECTED' THEN NULL ELSE s.submitted_at END" +
-            ", reviewed_at = CASE WHEN s.approval_status = 'REJECTED' THEN NULL ELSE s.reviewed_at END" +
-            ", reviewed_by = CASE WHEN s.approval_status = 'REJECTED' THEN NULL ELSE s.reviewed_by END" +
-            ", approved_at = CASE WHEN s.approval_status = 'REJECTED' THEN NULL ELSE s.approved_at END" +
-            ", approved_by = CASE WHEN s.approval_status = 'REJECTED' THEN NULL ELSE s.approved_by END" +
-            ", updated_at = now() WHERE s.id = $" + idParameter + " AND " + scope.sql,
-          values,
-        );
+        const inputRecord = input as unknown as Record<string, unknown>;
+        const name = typeof input.name === "string" ? input.name : existing.name;
+        const officialCode = Object.prototype.hasOwnProperty.call(inputRecord, "officialCode")
+          ? (input.officialCode ?? null)
+          : (existing.officialCode ?? null);
+        await this.assertNoPossibleDuplicate(name, location.wardId, officialCode, id, session);
+
+        const hasLatitude = Object.prototype.hasOwnProperty.call(inputRecord, "latitude");
+        const hasLongitude = Object.prototype.hasOwnProperty.call(inputRecord, "longitude");
+        if (hasLatitude !== hasLongitude) throw new BadRequestException("Latitude and longitude must be updated together.");
+        if (hasLatitude && ((input.latitude ?? null) === null) !== ((input.longitude ?? null) === null)) {
+          throw new BadRequestException("Latitude and longitude must be updated together.");
+        }
+
+        const set: Record<string, unknown> = {};
+        for (const key of ["officialCode", "name", "ownership", "instructionMode", "categoryId", "countyId", "subCountyId", "wardId", "physicalAddress", "locality"] as const) {
+          if (Object.prototype.hasOwnProperty.call(inputRecord, key)) set[key] = inputRecord[key] ?? null;
+        }
         if (input.levels) {
-          await client.query("DELETE FROM registry.school_levels WHERE school_id = $1", [id]);
-          await client.query(
-            "INSERT INTO registry.school_levels (school_id, level_code) SELECT $1, level_items.level_code FROM unnest($2::text[]) AS level_items(level_code)",
-            [id, input.levels],
-          );
+          set.levels = input.levels;
+          set.level = input.levels.length > 1 ? "COMBINED" : input.levels[0]!;
         }
-      }
-      if (input.identifiers) {
-        await client.query("DELETE FROM registry.school_registry_identifiers WHERE school_id = $1", [id]);
-        await this.insertIdentifiers(client, id, input.identifiers);
-      }
-      await this.writeAudit(client, actor, "school.registration.updated", id, { approvalStatus: existing.approvalStatus });
-      return this.getByIdWithClient(client, id, actor);
-    }).catch((error: unknown) => {
-      if (isUniqueViolation(error)) {
-        throw new ConflictException("A school with one of these registry identifiers already exists.");
-      }
+        if (hasLatitude && hasLongitude) {
+          set.location = input.latitude == null || input.longitude == null
+            ? null
+            : { type: "Point", coordinates: [input.longitude, input.latitude] };
+        }
+        if (input.identifiers) {
+          set.identifiers = input.identifiers.map((identifier) => ({
+            ...identifier,
+            normalizedValue: identifier.identifierValue.trim().toLocaleLowerCase("en"),
+          }));
+        }
+        if (existing.approvalStatus === "REJECTED") {
+          Object.assign(set, {
+            approvalStatus: "DRAFT", submittedAt: null, reviewedAt: null,
+            reviewedBy: null, approvedAt: null, approvedBy: null,
+          });
+        }
+        if (Object.keys(set).length) {
+          const result = await SchoolModel.updateOne(
+            { _id: id, approvalStatus: existing.approvalStatus },
+            { $set: set },
+            { session },
+          ).exec();
+          if (result.matchedCount !== 1) throw new ConflictException("School registration changed while it was being edited; reload and try again.");
+        }
+        await this.writeAudit(session, actor, "school.registration.updated", id, { approvalStatus: existing.approvalStatus });
+        return id;
+      });
+      return this.getById(id, actor);
+    } catch (error: unknown) {
+      if (isDuplicateKey(error)) throw new ConflictException("A school with one of these registry identifiers already exists.");
       throw error;
-    });
+    }
   }
 
-  async submitForApproval(id: string, actor: GovernmentPrincipal): Promise<SchoolRow> {
-    return this.transaction(async (client) => {
-      const school = await this.getExisting(client, id, actor, true);
-      if (!["DRAFT", "REJECTED"].includes(school.approvalStatus)) {
+  async submitForApproval(id: string, actor: GovernmentPrincipal) {
+    await withMongoTransaction(async (session) => {
+      const school = await this.findScopedSchool(id, actor, session);
+      if (!(["DRAFT", "REJECTED"] as string[]).includes(school.approvalStatus)) {
         throw new ConflictException("Only draft or rejected registrations can be submitted.");
       }
-      const readiness = await client.query<{ ready: boolean }>(
-        "SELECT s.physical_address IS NOT NULL AND length(btrim(s.physical_address)) >= 5 " +
-          "AND s.instruction_mode <> 'NOT_RECORDED' AND s.location IS NOT NULL " +
-          "AND EXISTS (SELECT 1 FROM registry.school_levels sl WHERE sl.school_id = s.id) " +
-          "AND EXISTS (SELECT 1 FROM geo.wards w WHERE w.id = s.ward_id AND " +
-          "(w.geom IS NOT NULL AND ST_Covers(w.geom, s.location::geometry))) AS ready " +
-          "FROM registry.schools s WHERE s.id = $1",
-        [id],
-      );
-      if (!readiness.rows[0]?.ready) {
+      if (!school.physicalAddress || school.physicalAddress.trim().length < 5 ||
+        school.instructionMode === "NOT_RECORDED" || !school.levels.length || !school.location) {
         throw new BadRequestException("Address, active geography, operating mode, school level, and an in-ward GPS coordinate are required before review.");
       }
-      await this.assertActiveGeography(client, school.countyId, school.subCountyId, school.wardId);
-      await client.query(
-        "UPDATE registry.schools SET approval_status = 'PENDING_REVIEW', status = 'PENDING_VERIFICATION', " +
-          "submitted_at = now(), reviewed_at = NULL, reviewed_by = NULL, approved_at = NULL, approved_by = NULL, updated_at = now() " +
-          "WHERE id = $1",
-        [id],
-      );
-      const reviewId = await this.writeReview(client, id, actor, school.approvalStatus, "PENDING_REVIEW", "SUBMITTED", null);
-      await enqueueOutboxEvent(client, {
-        aggregateType: "SCHOOL",
-        aggregateId: id,
-        eventType: "school.registration.submitted.v1",
-        eventVersion: 1,
-        idempotencyKey: "school-review:" + reviewId,
-        sourceSystem: "school-registry",
-        sourceSchoolId: id,
-        correlationId: reviewId,
-        payload: { schoolId: id, approvalStatus: "PENDING_REVIEW" },
+      await this.assertActiveGeography(school.countyId, school.subCountyId, school.wardId, session);
+      if (!await this.isLocationInsideWard(school.wardId, school.location.coordinates, session)) {
+        throw new BadRequestException("School GPS coordinates are outside the active ward boundary.");
+      }
+      await SchoolModel.updateOne({ _id: id, approvalStatus: school.approvalStatus }, { $set: {
+        approvalStatus: "PENDING_REVIEW", status: "PENDING_VERIFICATION", submittedAt: new Date(),
+        reviewedAt: null, reviewedBy: null, approvedAt: null, approvedBy: null,
+      } }, { session }).exec();
+      const reviewId = await this.writeReview(session, id, actor, school.approvalStatus, "PENDING_REVIEW", "SUBMITTED", null);
+      await enqueueMongoOutboxEvent(session, {
+        aggregateType: "SCHOOL", aggregateId: id, eventType: "school.registration.submitted.v1", eventVersion: 1,
+        idempotencyKey: "school-review:" + reviewId, sourceSystem: "school-registry", sourceSchoolId: id,
+        correlationId: reviewId, payload: { schoolId: id, approvalStatus: "PENDING_REVIEW" },
       });
-      await this.writeAudit(client, actor, "school.registration.submitted", id, {});
-      return this.getByIdWithClient(client, id, actor);
+      await this.writeAudit(session, actor, "school.registration.submitted", id, {});
+      return id;
     });
+    return this.getById(id, actor);
   }
 
-  async approve(id: string, decision: SchoolReviewDecision, actor: GovernmentPrincipal): Promise<SchoolRow> {
+  async approve(id: string, decision: SchoolReviewDecision, actor: GovernmentPrincipal) {
     return this.review(id, decision, actor, "APPROVED");
   }
 
-  async reject(id: string, decision: SchoolReviewDecision, actor: GovernmentPrincipal): Promise<SchoolRow> {
+  async reject(id: string, decision: SchoolReviewDecision, actor: GovernmentPrincipal) {
     return this.review(id, decision, actor, "REJECTED");
   }
 
@@ -404,145 +320,93 @@ export class SchoolRegistryService {
     decision: SchoolReviewDecision,
     actor: GovernmentPrincipal,
     nextStatus: "APPROVED" | "REJECTED",
-  ): Promise<SchoolRow> {
-    return this.transaction(async (client) => {
-      const school = await this.getExisting(client, id, actor, true);
+  ) {
+    await withMongoTransaction(async (session) => {
+      const school = await this.findScopedSchool(id, actor, session);
       if (school.approvalStatus !== "PENDING_REVIEW") {
         throw new ConflictException("Only registrations awaiting review can be approved or rejected.");
       }
-      if (nextStatus === "APPROVED") {
-        await this.assertActiveGeography(client, school.countyId, school.subCountyId, school.wardId);
-        const location = await client.query<{ valid: boolean }>(
-          "SELECT s.location IS NOT NULL AND w.geom IS NOT NULL AND ST_Covers(w.geom, s.location::geometry) AS valid " +
-            "FROM registry.schools s JOIN geo.wards w ON w.id = s.ward_id AND w.is_active WHERE s.id = $1",
-          [id],
-        );
-        if (!location.rows[0]?.valid) {
-          throw new BadRequestException("School GPS coordinates are outside the active ward boundary.");
-        }
+      await this.assertActiveGeography(school.countyId, school.subCountyId, school.wardId, session);
+      if (nextStatus === "APPROVED" && (!school.location ||
+        !await this.isLocationInsideWard(school.wardId, school.location.coordinates, session))) {
+        throw new BadRequestException("School GPS coordinates are outside the active ward boundary.");
       }
-      await client.query(
-        "UPDATE registry.schools SET approval_status = $2, status = $3, reviewed_at = now(), reviewed_by = $4, " +
-          "approved_at = CASE WHEN $2 = 'APPROVED' THEN now() ELSE NULL END, " +
-          "approved_by = CASE WHEN $2 = 'APPROVED' THEN $4 ELSE NULL END, updated_at = now() WHERE id = $1",
-        [id, nextStatus, nextStatus === "APPROVED" ? "ACTIVE" : "PENDING_VERIFICATION", actor.userId],
-      );
+      const now = new Date();
+      const update = await SchoolModel.updateOne({ _id: id, approvalStatus: "PENDING_REVIEW" }, { $set: {
+        approvalStatus: nextStatus,
+        status: nextStatus === "APPROVED" ? "ACTIVE" : "PENDING_VERIFICATION",
+        reviewedAt: now,
+        reviewedBy: actor.userId,
+        approvedAt: nextStatus === "APPROVED" ? now : null,
+        approvedBy: nextStatus === "APPROVED" ? actor.userId : null,
+      } }, { session }).exec();
+      if (update.matchedCount !== 1) throw new ConflictException("School registration changed while it was under review.");
       const action = nextStatus === "APPROVED" ? "APPROVED" : "REJECTED";
-      const reviewId = await this.writeReview(client, id, actor, "PENDING_REVIEW", nextStatus, action, decision.reason);
-      await enqueueOutboxEvent(client, {
-        aggregateType: "SCHOOL",
-        aggregateId: id,
-        eventType: "school.registration." + nextStatus.toLowerCase() + ".v1",
-        eventVersion: 1,
-        idempotencyKey: "school-review:" + reviewId,
-        sourceSystem: "school-registry",
-        sourceSchoolId: id,
-        correlationId: reviewId,
-        payload: { schoolId: id, approvalStatus: nextStatus },
+      const reviewId = await this.writeReview(session, id, actor, "PENDING_REVIEW", nextStatus, action, decision.reason);
+      await enqueueMongoOutboxEvent(session, {
+        aggregateType: "SCHOOL", aggregateId: id,
+        eventType: "school.registration." + nextStatus.toLowerCase() + ".v1", eventVersion: 1,
+        idempotencyKey: "school-review:" + reviewId, sourceSystem: "school-registry", sourceSchoolId: id,
+        correlationId: reviewId, payload: { schoolId: id, approvalStatus: nextStatus },
       });
-      await this.writeAudit(client, actor, "school.registration." + nextStatus.toLowerCase(), id, { reason: decision.reason });
-      return this.getByIdWithClient(client, id, actor);
+      await this.writeAudit(session, actor, "school.registration." + nextStatus.toLowerCase(), id, { reason: decision.reason });
+      return id;
     });
+    return this.getById(id, actor);
   }
 
-  private async getExisting(
-    client: PoolClient,
-    id: string,
-    actor: GovernmentPrincipal,
-    lock = false,
-  ): Promise<ExistingSchool> {
-    const scope = schoolScopePredicate("s", actor.geographyScopes, 2);
-    const result = await client.query<ExistingSchool>(
-      "SELECT s.id, s.status, s.approval_status AS \"approvalStatus\", s.county_id AS \"countyId\", " +
-        "s.sub_county_id AS \"subCountyId\", s.ward_id AS \"wardId\", " +
-        "ST_Y(s.location::geometry) AS latitude, ST_X(s.location::geometry) AS longitude " +
-        "FROM registry.schools s WHERE s.id = $1 AND " + scope.sql + (lock ? " FOR UPDATE OF s" : ""),
-      [id, ...scope.values],
-    );
-    const school = result.rows[0];
-    if (!school) throw new NotFoundException("School was not found in the actor's assigned geography.");
-    return school;
+  private async findScopedSchool(id: string, actor: GovernmentPrincipal, session?: import("mongoose").ClientSession): Promise<SchoolDocument> {
+    const raw = await SchoolModel.findOne(combine([{ _id: id }, schoolScope(actor)])).session(session ?? null).lean().exec();
+    if (!raw) throw new NotFoundException("School was not found in the actor's assigned geography.");
+    return raw as unknown as SchoolDocument;
   }
 
-  private async getByIdWithClient(
-    client: Pool | PoolClient,
-    id: string,
-    actor: GovernmentPrincipal,
-  ): Promise<SchoolRow> {
-    const scope = schoolScopePredicate("s", actor.geographyScopes, 2);
-    const result = await client.query<SchoolRow>(
-      SCHOOL_SELECT + " WHERE s.id = $1 AND " + scope.sql +
-        " GROUP BY s.id, gc.name, gsc.name, gw.name, lastReview.action, lastReview.reason, lastReview.created_at, integration.last_successful_sync_at, integration.integration_status",
-      [id, ...scope.values],
-    );
-    const school = result.rows[0];
-    if (!school) throw new NotFoundException("School was not found in the actor's assigned geography.");
-    return school;
-  }
-
-  private async assertActiveGeography(
-    client: PoolClient,
-    countyId: string,
-    subCountyId: string,
-    wardId: string,
-  ): Promise<void> {
-    const result = await client.query<{ valid: boolean }>(
-      "SELECT EXISTS (" +
-        "SELECT 1 FROM geo.counties c " +
-        "JOIN geo.sub_counties sc ON sc.county_id = c.id " +
-        "JOIN geo.wards w ON w.sub_county_id = sc.id " +
-        "WHERE c.id = $1 AND sc.id = $2 AND w.id = $3 " +
-        "AND c.is_active AND sc.is_active AND w.is_active" +
-        ") AS valid",
-      [countyId, subCountyId, wardId],
-    );
-    if (!result.rows[0]?.valid) {
+  private async assertActiveGeography(countyId: string, subCountyId: string, wardId: string, session?: import("mongoose").ClientSession): Promise<void> {
+    const county = await CountyModel.findOne({ _id: countyId, isActive: true }).session(session ?? null).lean().exec();
+    const subCounty = await SubCountyModel.findOne({ _id: subCountyId, parentId: countyId, isActive: true }).session(session ?? null).lean().exec();
+    const ward = await WardModel.findOne({ _id: wardId, parentId: subCountyId, isActive: true }).session(session ?? null).lean().exec();
+    if (!county || !subCounty || !ward) {
       throw new BadRequestException("Select an active county, sub-county, and ward from the approved geography registry.");
     }
   }
 
+  private async assertActiveCategory(categoryId: string, session?: import("mongoose").ClientSession): Promise<void> {
+    const category = await SchoolCategoryModel.findOne({ _id: categoryId, isActive: true }).session(session ?? null).lean().exec();
+    if (!category) throw new BadRequestException("Selected school category is not active.");
+  }
+
   private async assertNoPossibleDuplicate(
-    client: PoolClient,
     name: string,
     wardId: string,
     officialCode: string | null,
     excludeId?: string,
+    session?: import("mongoose").ClientSession,
   ): Promise<void> {
-    await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [wardId + ":" + name.trim().toLocaleLowerCase("en")]);
-    const candidate = await client.query(
-      "SELECT id FROM registry.schools WHERE ward_id = $1 AND lower(btrim(name)) = lower(btrim($2)) " +
-        "AND status NOT IN ('CLOSED', 'ARCHIVED') AND (official_code IS NULL OR $3::text IS NULL) AND ($4::uuid IS NULL OR id <> $4::uuid) LIMIT 1",
-      [wardId, name, officialCode, excludeId ?? null],
-    );
-    if (candidate.rowCount) {
+    const codeFilter: Record<string, unknown> = officialCode === null ? {} : { officialCode: null };
+    const candidate = await SchoolModel.findOne({
+      wardId,
+      name: new RegExp("^" + escapeRegex(name.trim()) + "$", "i"),
+      status: { $nin: ["CLOSED", "ARCHIVED"] },
+      _id: excludeId ? { $ne: excludeId } : { $exists: true },
+      ...codeFilter,
+    }).session(session ?? null).select("_id").lean().exec();
+    if (candidate) {
       throw new ConflictException("A school with this name already exists in the selected ward; verify it before creating another record.");
     }
   }
 
-  private async assertActiveCategory(client: PoolClient, categoryId: string): Promise<void> {
-    const result = await client.query(
-      "SELECT 1 FROM registry.school_categories WHERE id = $1 AND is_active",
-      [categoryId],
-    );
-    if (!result.rowCount) throw new BadRequestException("Selected school category is not active.");
-  }
-
-  private async insertIdentifiers(
-    client: PoolClient,
-    schoolId: string,
-    identifiers: ReadonlyArray<{ issuer: string; identifierType: string; identifierValue: string }>,
-  ): Promise<void> {
-    for (const identifier of identifiers) {
-      await client.query(
-        "INSERT INTO registry.school_registry_identifiers " +
-          "(school_id, issuer, identifier_type, identifier_value) VALUES ($1, $2, $3, $4)",
-        [schoolId, identifier.issuer, identifier.identifierType, identifier.identifierValue],
-      );
-    }
+  private async isLocationInsideWard(wardId: string, coordinates: number[], session?: import("mongoose").ClientSession): Promise<boolean> {
+    const geometry = { type: "Point", coordinates };
+    const ward = await WardModel.findOne({
+      _id: wardId,
+      isActive: true,
+      geometry: { $geoIntersects: { $geometry: geometry } },
+    }).session(session ?? null).select("_id").lean().exec();
+    return Boolean(ward);
   }
 
   private async writeReview(
-    client: PoolClient,
+    session: import("mongoose").ClientSession,
     schoolId: string,
     actor: GovernmentPrincipal,
     previousStatus: string,
@@ -550,42 +414,85 @@ export class SchoolRegistryService {
     action: "SUBMITTED" | "APPROVED" | "REJECTED",
     reason: string | null,
   ): Promise<string> {
-    const result = await client.query<{ id: string }>(
-      "INSERT INTO registry.school_registration_reviews " +
-        "(school_id, action, previous_status, new_status, actor_user_id, reason) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
-      [schoolId, action, previousStatus, newStatus, actor.userId, reason],
-    );
-    const reviewId = result.rows[0]?.id;
-    if (!reviewId) throw new Error("School review insert returned no ID.");
+    const reviewId = randomUUID();
+    await SchoolReviewModel.create([{
+      _id: reviewId, schoolId, action, previousStatus, newStatus, actorUserId: actor.userId, reason,
+    }], { session });
     return reviewId;
   }
 
   private async writeAudit(
-    client: PoolClient,
+    session: import("mongoose").ClientSession,
     actor: GovernmentPrincipal,
     action: string,
     schoolId: string,
-    details: Record<string, string>,
+    details: Record<string, unknown>,
   ): Promise<void> {
-    await client.query(
-      "INSERT INTO audit.audit_logs (actor_user_id, action, resource_type, resource_id, outcome, details) " +
-        "VALUES ($1, $2, 'school', $3, 'SUCCESS', $4::jsonb)",
-      [actor.userId, action, schoolId, JSON.stringify(details)],
-    );
+    await AuditLogModel.create([{
+      _id: randomUUID(), actorUserId: actor.userId, action, resourceType: "school", resourceId: schoolId,
+      outcome: "SUCCESS", details,
+    }], { session });
   }
 
-  private async transaction<T>(work: (client: PoolClient) => Promise<T>): Promise<T> {
-    const client = await this.pool.connect();
-    try {
-      await client.query("BEGIN");
-      const result = await work(client);
-      await client.query("COMMIT");
-      return result;
-    } catch (error: unknown) {
-      await client.query("ROLLBACK");
-      throw error;
-    } finally {
-      client.release();
+  private async formatSchools(schools: SchoolDocument[]) {
+    if (!schools.length) return [];
+    const ids = schools.map((school) => school._id);
+    const [counties, subCounties, wards, reviews, integrations] = await Promise.all([
+      CountyModel.find({ _id: { $in: [...new Set(schools.map((school) => school.countyId))] } }).lean().exec(),
+      SubCountyModel.find({ _id: { $in: [...new Set(schools.map((school) => school.subCountyId))] } }).lean().exec(),
+      WardModel.find({ _id: { $in: [...new Set(schools.map((school) => school.wardId))] } }).lean().exec(),
+      SchoolReviewModel.aggregate([
+        { $match: { schoolId: { $in: ids } } }, { $sort: { createdAt: -1, _id: -1 } },
+        { $group: { _id: "$schoolId", action: { $first: "$action" }, reason: { $first: "$reason" }, createdAt: { $first: "$createdAt" } } },
+      ]).exec(),
+      SchoolIntegrationModel.find({ schoolId: { $in: ids } }).sort({ createdAt: -1, _id: -1 }).lean().exec(),
+    ]);
+    const countyById = new Map((counties as unknown as GeographyDocument[]).map((item) => [item._id, item.name]));
+    const subCountyById = new Map((subCounties as unknown as GeographyDocument[]).map((item) => [item._id, item.name]));
+    const wardById = new Map((wards as unknown as GeographyDocument[]).map((item) => [item._id, item.name]));
+    const reviewBySchool = new Map<string, DbRecord>();
+    for (const review of reviews) reviewBySchool.set(String(record(review)._id), record(review));
+    const integrationBySchool = new Map<string, DbRecord>();
+    for (const integration of integrations) {
+      const row = record(integration);
+      const schoolId = String(row.schoolId ?? "");
+      if (!integrationBySchool.has(schoolId)) integrationBySchool.set(schoolId, row);
     }
+
+    return schools.map((school) => {
+      const review = reviewBySchool.get(school._id);
+      const integration = integrationBySchool.get(school._id);
+      const coordinates = school.location?.coordinates;
+      return {
+        id: school._id,
+        officialCode: school.officialCode ?? null,
+        name: school.name,
+        ownership: school.ownership,
+        level: school.level,
+        levels: school.levels ?? [],
+        operationalStatus: school.status,
+        approvalStatus: school.approvalStatus,
+        lastReviewAction: typeof review?.action === "string" ? review.action : null,
+        lastReviewReason: typeof review?.reason === "string" ? review.reason : null,
+        lastReviewedAt: review?.createdAt instanceof Date ? review.createdAt : null,
+        categoryId: school.categoryId ?? null,
+        countyId: school.countyId,
+        subCountyId: school.subCountyId,
+        wardId: school.wardId,
+        countyName: countyById.get(school.countyId) ?? null,
+        subCountyName: subCountyById.get(school.subCountyId) ?? null,
+        wardName: wardById.get(school.wardId) ?? null,
+        physicalAddress: school.physicalAddress ?? null,
+        locality: school.locality ?? null,
+        instructionMode: school.instructionMode,
+        latitude: coordinates ? Number(coordinates[1]) : null,
+        longitude: coordinates ? Number(coordinates[0]) : null,
+        registeredAt: school.registeredAt,
+        lastSuccessfulSyncAt: school.integrationSnapshot?.lastSuccessfulSyncAt ?? null,
+        integrationStatus: String(integration?.status ?? school.integrationSnapshot?.status ?? "NOT_CONNECTED"),
+        createdAt: school.createdAt,
+        updatedAt: school.updatedAt,
+      };
+    });
   }
 }

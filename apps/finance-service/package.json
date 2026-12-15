@@ -4,15 +4,12 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/main.ts",
-    "build": "tsc -p tsconfig.build.json",
-    "start": "node dist/main.js",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@edumonitor/auth": "workspace:*",
-    "@edumonitor/contracts": "workspace:*",
-    "@edumonitor/database": "workspace:*",
+    "@edumonitor/auth": "*",
+    "@edumonitor/contracts": "*",
+    "@edumonitor/database": "*",
     "@nestjs/common": "^12.6.3",
     "@nestjs/core": "^12.6.3",
     "@nestjs/platform-express": "^12.6.3",

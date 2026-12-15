@@ -72,15 +72,28 @@ export class FinanceService {
     try {
       return await withIngestionReceipt(claims, "finance.write", "finance.fee-structure.v1", input.idempotencyKey, input, async (session) => {
         const payloadChecksum = checksumIngestionPayload(input);
-        const record = new FeeStructureModel({
-          _id: randomUUID(), schoolId: school.schoolId, schoolName: school.schoolName, schoolScope: school.schoolScope,
+        const values = {
+          schoolId: school.schoolId, schoolName: school.schoolName, schoolScope: school.schoolScope,
           academicYearId: input.academicYearId, code: input.code, name: input.name, currency: input.currency, status: input.status,
           effectiveFrom: new Date(input.effectiveFrom + "T00:00:00.000Z"),
           effectiveTo: input.effectiveTo ? new Date(input.effectiveTo + "T00:00:00.000Z") : null,
           sourceSystem: claims.systemCode, sourceRecordId: input.sourceRecordId, integrationId: claims.integrationId,
           idempotencyKey: input.idempotencyKey, payloadChecksum, items: input.items,
-        });
-        await record.save({ session });
+        };
+        const record = await FeeStructureModel.findOne({
+          schoolId: school.schoolId, sourceSystem: claims.systemCode, sourceRecordId: input.sourceRecordId,
+        }).session(session).exec();
+        if (record) {
+          if (record.integrationId !== claims.integrationId) {
+            throw new ConflictException("The source fee structure is owned by another integration.");
+          }
+          Object.assign(record, values);
+          await record.save({ session });
+        } else {
+          const created = new FeeStructureModel({ _id: randomUUID(), ...values });
+          await created.save({ session });
+          return { resourceType: "fee_structure", resourceId: String(created._id) };
+        }
         return { resourceType: "fee_structure", resourceId: String(record._id) };
       });
     } catch (error) { ingestionConflict(error); }
@@ -117,16 +130,35 @@ export class FinanceService {
     try {
       return await withIngestionReceipt(claims, "finance.write", "finance.summary.v1", input.idempotencyKey, input, async (session) => {
         const payloadChecksum = checksumIngestionPayload(input);
-        const record = new FinanceSummaryModel({
-          _id: randomUUID(), schoolId: school.schoolId, schoolName: school.schoolName, schoolScope: school.schoolScope,
+        const values = {
+          schoolId: school.schoolId, schoolName: school.schoolName, schoolScope: school.schoolScope,
           integrationId: claims.integrationId, sourceSystem: claims.systemCode, sourceRecordId: input.sourceRecordId,
           idempotencyKey: input.idempotencyKey, payloadChecksum, academicYearId: input.academicYearId,
           periodStart: new Date(input.periodStart + "T00:00:00.000Z"), periodEnd: new Date(input.periodEnd + "T00:00:00.000Z"),
           currency: input.currency, expectedAmount: input.expectedAmount, confirmedCollectionsAmount: input.confirmedCollectionsAmount,
           refundsAmount: input.refundsAmount, reversalsAmount: input.reversalsAmount, outstandingAmount: input.outstandingAmount,
-          reportedAt: new Date(input.reportedAt), dataStatus: "REPORTED",
-        });
-        await record.save({ session });
+          reportedAt: new Date(input.reportedAt),
+        };
+        const record = await FinanceSummaryModel.findOne({
+          schoolId: school.schoolId, sourceSystem: claims.systemCode, sourceRecordId: input.sourceRecordId,
+        }).session(session).exec();
+        if (record) {
+          if (record.integrationId !== claims.integrationId) {
+            throw new ConflictException("The source finance summary is owned by another integration.");
+          }
+          const materialFields = [
+            "academicYearId", "periodStart", "periodEnd", "currency", "expectedAmount",
+            "confirmedCollectionsAmount", "refundsAmount", "reversalsAmount", "outstandingAmount",
+          ] as const;
+          const materiallyChanged = materialFields.some((field) => String(record.get(field) ?? "") !== String(values[field] ?? ""));
+          Object.assign(record, values);
+          if (materiallyChanged) record.dataStatus = "REPORTED";
+          await record.save({ session });
+        } else {
+          const created = new FinanceSummaryModel({ _id: randomUUID(), ...values, dataStatus: "REPORTED" });
+          await created.save({ session });
+          return { resourceType: "finance_summary", resourceId: String(created._id) };
+        }
         return { resourceType: "finance_summary", resourceId: String(record._id) };
       });
     } catch (error) { ingestionConflict(error); }

@@ -1,10 +1,11 @@
-export { createDatabasePool, type DatabasePoolOptions } from "./pool.js";
 export { connectMongo, closeMongo, withMongoTransaction, serializeMongoValue } from "./mongo.js";
 export {
   CountyModel,
+  GeographyImportModel,
   SubCountyModel,
   WardModel,
   SchoolModel,
+  SchoolCategoryModel,
   SchoolReviewModel,
   AcademicYearModel,
   StudentAttendanceModel,
@@ -31,6 +32,8 @@ export {
   AuditLogModel,
 } from "./models.js";
 export { ensureMongoIndexes } from "./mongo-indexes.js";
+export { geographyScopeMongoFilter } from "./geography-scope.js";
+export { enqueueMongoOutboxEvent, type MongoOutboxEventInput } from "./outbox.js";
 
 export { withIngestionReceipt, checksumIngestionPayload, IdempotencyConflictError, IntegrationInactiveError, IngestionDuplicateKeyError, type IngestionReceiptResult, type IngestionSchoolContext, type MachineIntegrationClaims } from "./ingestion.js";
 export { resolveActiveIntegrationSchool } from "./integration-context.js";

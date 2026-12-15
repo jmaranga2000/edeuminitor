@@ -11,7 +11,7 @@
     "test": "tsx --test src/validate-dataset.test.ts"
   },
   "dependencies": {
-    "@edumonitor/contracts": "workspace:*"
+    "@edumonitor/contracts": "*"
   },
   "devDependencies": {
     "@types/node": "^20.17.0",

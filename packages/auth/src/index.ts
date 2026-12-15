@@ -1,4 +1,4 @@
-export { GovernmentPrincipalSchema, GeographyScopeSchema, hasPermission, schoolScopeFilter, schoolScopePredicate, type GovernmentPrincipal, type GeographyScope } from "./principal.js";
+export { GovernmentPrincipalSchema, GeographyScopeSchema, hasPermission, schoolScopeFilter, schoolRecordScopeFilter, type GovernmentPrincipal, type GeographyScope } from "./principal.js";
 export { canManageSchoolLocation, geographyScopePredicate, type GeographyEntity } from "./geo-scope.js";
 export { GovernmentPrincipalGuard, PublicRoute, RequirePermission } from "./nest-guard.js";
 export { signInternalPrincipal, verifyInternalPrincipal, InternalServiceAudienceSchema, type InternalServiceAudience } from "./internal-principal.js";

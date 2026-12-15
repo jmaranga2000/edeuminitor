@@ -1,12 +1,16 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
-import { Pool } from "pg";
+import type { GovernmentPrincipal } from "@edumonitor/auth";
+import { schoolRecordScopeFilter } from "@edumonitor/auth";
 import {
-  geographyScopePredicate,
-  schoolScopePredicate,
-  type GovernmentPrincipal,
-} from "@edumonitor/auth";
+  CountyModel,
+  SchoolModel,
+  SubCountyModel,
+  WardModel,
+  geographyScopeMongoFilter,
+} from "@edumonitor/database";
 import type { GeoSchoolQuery } from "@edumonitor/contracts";
 
+type DbRecord = Record<string, unknown>;
 type CountyRow = { id: string; code: string; name: string; geometry: unknown };
 type SubCountyRow = { id: string; countyId: string; code: string; name: string; geometry: unknown };
 type WardRow = { id: string; subCountyId: string; code: string; name: string; geometry: unknown };
@@ -21,58 +25,57 @@ type SchoolPointRow = {
   longitude: number;
 };
 
+function record(value: unknown): DbRecord {
+  return typeof value === "object" && value !== null ? value as DbRecord : {};
+}
+
+function combine(filters: Record<string, unknown>[]): Record<string, unknown> {
+  return filters.length === 1 ? filters[0]! : { $and: filters };
+}
+
 @Injectable()
 export class GeospatialService {
-  constructor(private readonly pool: Pool) {}
-
   async counties(actor: GovernmentPrincipal): Promise<CountyRow[]> {
-    const scope = geographyScopePredicate("COUNTY", "c", actor.geographyScopes);
-    const result = await this.pool.query<CountyRow>(
-      "SELECT c.id, c.code, c.name, CASE WHEN c.geom IS NULL THEN NULL ELSE ST_AsGeoJSON(c.geom)::jsonb END AS geometry " +
-        "FROM geo.counties c WHERE c.is_active AND " + scope.sql + " ORDER BY c.name ASC, c.code ASC",
-      scope.values,
-    );
-    return result.rows;
+    const scope = await geographyScopeMongoFilter("COUNTY", actor.geographyScopes);
+    const rows = await CountyModel.find(combine([scope, { isActive: true }])).sort({ name: 1, code: 1 }).lean().exec();
+    return rows.map((raw) => {
+      const row = record(raw);
+      return { id: String(row._id), code: String(row.code), name: String(row.name), geometry: row.geometry ?? null };
+    });
   }
 
   async subCounties(countyId: string, actor: GovernmentPrincipal): Promise<SubCountyRow[]> {
-    const scope = geographyScopePredicate("SUB_COUNTY", "sc", actor.geographyScopes, 2);
-    const result = await this.pool.query<SubCountyRow>(
-      "SELECT sc.id, sc.county_id AS \"countyId\", sc.code, sc.name, " +
-        "CASE WHEN sc.geom IS NULL THEN NULL ELSE ST_AsGeoJSON(sc.geom)::jsonb END AS geometry " +
-        "FROM geo.sub_counties sc WHERE sc.county_id = $1 AND sc.is_active AND " + scope.sql +
-        " ORDER BY sc.name ASC, sc.code ASC",
-      [countyId, ...scope.values],
-    );
-    if (result.rowCount === 0) {
-      const parentScope = geographyScopePredicate("COUNTY", "c", actor.geographyScopes, 2);
-      const exists = await this.pool.query(
-        "SELECT 1 FROM geo.counties c WHERE c.id = $1 AND c.is_active AND " + parentScope.sql,
-        [countyId, ...parentScope.values],
-      );
-      if (!exists.rowCount) throw new NotFoundException("County was not found or is outside the actor's geography scope.");
+    const [scope, parentScope] = await Promise.all([
+      geographyScopeMongoFilter("SUB_COUNTY", actor.geographyScopes),
+      geographyScopeMongoFilter("COUNTY", actor.geographyScopes),
+    ]);
+    const rows = await SubCountyModel.find(combine([scope, { parentId: countyId, isActive: true }]))
+      .sort({ name: 1, code: 1 }).lean().exec();
+    if (!rows.length) {
+      const parent = await CountyModel.findOne(combine([parentScope, { _id: countyId, isActive: true }])).select("_id").lean().exec();
+      if (!parent) throw new NotFoundException("County was not found or is outside the actor's geography scope.");
     }
-    return result.rows;
+    return rows.map((raw) => {
+      const row = record(raw);
+      return { id: String(row._id), countyId: String(row.parentId), code: String(row.code), name: String(row.name), geometry: row.geometry ?? null };
+    });
   }
 
   async wards(subCountyId: string, actor: GovernmentPrincipal): Promise<WardRow[]> {
-    const scope = geographyScopePredicate("WARD", "w", actor.geographyScopes, 2);
-    const result = await this.pool.query<WardRow>(
-      "SELECT w.id, w.sub_county_id AS \"subCountyId\", w.code, w.name, " +
-        "CASE WHEN w.geom IS NULL THEN NULL ELSE ST_AsGeoJSON(w.geom)::jsonb END AS geometry " +
-        "FROM geo.wards w WHERE w.sub_county_id = $1 AND w.is_active AND " + scope.sql +
-        " ORDER BY w.name ASC, w.code ASC",
-      [subCountyId, ...scope.values],
-    );
-    if (result.rowCount === 0) {
-      const parentScope = geographyScopePredicate("SUB_COUNTY", "sc", actor.geographyScopes, 2);
-      const exists = await this.pool.query(
-        "SELECT 1 FROM geo.sub_counties sc WHERE sc.id = $1 AND sc.is_active AND " + parentScope.sql,
-        [subCountyId, ...parentScope.values],
-      );
-      if (!exists.rowCount) throw new NotFoundException("Sub-county was not found or is outside the actor's geography scope.");
+    const [scope, parentScope] = await Promise.all([
+      geographyScopeMongoFilter("WARD", actor.geographyScopes),
+      geographyScopeMongoFilter("SUB_COUNTY", actor.geographyScopes),
+    ]);
+    const rows = await WardModel.find(combine([scope, { parentId: subCountyId, isActive: true }]))
+      .sort({ name: 1, code: 1 }).lean().exec();
+    if (!rows.length) {
+      const parent = await SubCountyModel.findOne(combine([parentScope, { _id: subCountyId, isActive: true }])).select("_id").lean().exec();
+      if (!parent) throw new NotFoundException("Sub-county was not found or is outside the actor's geography scope.");
     }
-    return result.rows;
+    return rows.map((raw) => {
+      const row = record(raw);
+      return { id: String(row._id), subCountyId: String(row.parentId), code: String(row.code), name: String(row.name), geometry: row.geometry ?? null };
+    });
   }
 
   async schools(query: GeoSchoolQuery, actor: GovernmentPrincipal): Promise<{
@@ -80,61 +83,59 @@ export class GeospatialService {
     nextCursor: string | null;
     limit: number;
   }> {
-    const scope = schoolScopePredicate("s", actor.geographyScopes);
-    const values: Array<string | number> = [...scope.values];
-    const clauses = [
-      scope.sql,
-      "s.approval_status = 'APPROVED'",
-      "s.status = 'ACTIVE'",
-      "s.location IS NOT NULL",
-      "c.is_active",
-      "sc.is_active",
-      "w.is_active",
+    const filters: Record<string, unknown>[] = [
+      schoolRecordScopeFilter(actor.geographyScopes),
+      { approvalStatus: "APPROVED", status: "ACTIVE", location: { $type: "object" } },
     ];
-    const filters: Array<[string | undefined, string]> = [
-      [query.countyId, "s.county_id ="],
-      [query.subCountyId, "s.sub_county_id ="],
-      [query.wardId, "s.ward_id ="],
-      [query.ownership, "s.ownership ="],
-      [query.level, "s.level ="],
-      [query.instructionMode, "s.instruction_mode ="],
-    ];
-    for (const [value, expression] of filters) {
-      if (value !== undefined) {
-        values.push(value);
-        clauses.push(expression + " $" + values.length);
-      }
+    for (const key of ["countyId", "subCountyId", "wardId", "ownership", "level", "instructionMode"] as const) {
+      const value = query[key];
+      if (value !== undefined) filters.push({ [key]: value });
     }
     if (query.west !== undefined && query.south !== undefined && query.east !== undefined && query.north !== undefined) {
-      values.push(query.west, query.south, query.east, query.north);
-      const first = values.length - 3;
-      clauses.push(
-        "ST_Intersects(s.location, ST_SetSRID(ST_MakeEnvelope($" + first + ", $" + (first + 1) +
-          ", $" + (first + 2) + ", $" + (first + 3) + ", 4326), 4326)::geography)",
-      );
+      filters.push({ location: { $geoWithin: { $geometry: {
+        type: "Polygon",
+        coordinates: [[
+          [query.west, query.south], [query.east, query.south], [query.east, query.north],
+          [query.west, query.north], [query.west, query.south],
+        ]],
+      } } } });
     }
-    if (query.cursor) {
-      values.push(query.cursor);
-      clauses.push("s.id > $" + values.length + "::uuid");
-    }
-    values.push(query.limit + 1);
-    const result = await this.pool.query<SchoolPointRow>(
-      "SELECT s.id, s.official_code AS \"officialCode\", s.name, s.ownership, s.level, " +
-        "s.instruction_mode AS \"instructionMode\", ST_Y(s.location::geometry) AS latitude, " +
-        "ST_X(s.location::geometry) AS longitude " +
-        "FROM registry.schools s " +
-        "JOIN geo.counties c ON c.id = s.county_id " +
-        "JOIN geo.sub_counties sc ON sc.id = s.sub_county_id " +
-        "JOIN geo.wards w ON w.id = s.ward_id " +
-        "WHERE " + clauses.map((clause) => "(" + clause + ")").join(" AND ") +
-        " ORDER BY s.id ASC LIMIT $" + values.length,
-      values,
-    );
-    const hasMore = result.rows.length > query.limit;
-    const items = hasMore ? result.rows.slice(0, query.limit) : result.rows;
+    if (query.cursor) filters.push({ _id: { $gt: query.cursor } });
+    const rows = await SchoolModel.find(combine(filters)).sort({ _id: 1 }).limit(query.limit + 1).lean().exec();
+    const hasMore = rows.length > query.limit;
+    const page = (hasMore ? rows.slice(0, query.limit) : rows).map(record);
+
+    const countyIds = [...new Set(page.map((school) => String(school.countyId)))];
+    const subCountyIds = [...new Set(page.map((school) => String(school.subCountyId)))];
+    const wardIds = [...new Set(page.map((school) => String(school.wardId)))];
+    const [activeCounties, activeSubCounties, activeWards] = await Promise.all([
+      CountyModel.find({ _id: { $in: countyIds }, isActive: true }).distinct("_id").exec(),
+      SubCountyModel.find({ _id: { $in: subCountyIds }, isActive: true }).distinct("_id").exec(),
+      WardModel.find({ _id: { $in: wardIds }, isActive: true }).distinct("_id").exec(),
+    ]);
+    const activeCountyIds = new Set(activeCounties.map(String));
+    const activeSubCountyIds = new Set(activeSubCounties.map(String));
+    const activeWardIds = new Set(activeWards.map(String));
+    const items = page.filter((school) => activeCountyIds.has(String(school.countyId)) &&
+      activeSubCountyIds.has(String(school.subCountyId)) && activeWardIds.has(String(school.wardId)))
+      .flatMap((school): SchoolPointRow[] => {
+        const location = record(school.location);
+        const coordinates = Array.isArray(location.coordinates) ? location.coordinates : [];
+        if (coordinates.length !== 2 || typeof coordinates[0] !== "number" || typeof coordinates[1] !== "number") return [];
+        return [{
+          id: String(school._id),
+          officialCode: typeof school.officialCode === "string" ? school.officialCode : null,
+          name: String(school.name),
+          ownership: String(school.ownership),
+          level: String(school.level),
+          instructionMode: String(school.instructionMode),
+          longitude: coordinates[0],
+          latitude: coordinates[1],
+        }];
+      });
     return {
       items,
-      nextCursor: hasMore ? items.at(-1)?.id ?? null : null,
+      nextCursor: hasMore ? String(page.at(-1)?._id ?? "") || null : null,
       limit: query.limit,
     };
   }

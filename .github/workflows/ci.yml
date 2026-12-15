@@ -37,25 +37,21 @@ jobs:
         with:
           node-version: 20.19.0
 
-      - name: Set up pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 10.10.0
 
       - name: Install workspace dependencies
-        run: pnpm install --frozen-lockfile
+        run: npm ci
 
       - name: Run TypeScript checks
-        run: pnpm typecheck
+        run: npm run typecheck
 
       - name: Build deployable applications
-        run: pnpm build
+        run: npm run build
 
       - name: Run unit tests
-        run: pnpm test
+        run: npm run test
 
       - name: Validate migrations against PostGIS
-        run: pnpm db:migrate
+        run: npm run db:migrate
 
       - name: Seed system permissions
-        run: pnpm db:seed
+        run: npm run db:seed

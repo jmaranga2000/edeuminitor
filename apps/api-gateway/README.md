@@ -1,3 +1,3 @@
-# API gateway
+# EduMonitor API monolith
 
-NestJS API edge. It proxies the school registry and geography APIs and applies the government principal permission guard. Those routes deliberately fail closed until Phase 3 configures OIDC authentication, derives a trusted principal, and signs internal service identity propagation. Only the health endpoint is public.
+One NestJS application hosts government authentication, user administration, school registry, geography, integrations, attendance, enrollment, staff, and finance modules. Human portal users authenticate with locally managed email/password accounts and Redis-backed sessions. The global principal guard enforces permissions, geographic scopes, session MFA state, origin, and CSRF checks. School integrations retain a separate OAuth client-credentials flow.

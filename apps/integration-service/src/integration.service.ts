@@ -1,6 +1,5 @@
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
-import { Pool } from "pg";
 import {
   BadRequestException,
   ConflictException,
@@ -14,15 +13,17 @@ import type { RedisClientType } from "redis";
 import { importPKCS8, SignJWT } from "jose";
 import {
   AuditLogModel,
+  CountyModel,
   IntegrationCredentialRotationModel,
   SchoolIntegrationModel,
+  SchoolModel,
   SyncLogModel,
   WebhookEndpointModel,
   withMongoTransaction,
 } from "@edumonitor/database";
 import {
   GovernmentPrincipalSchema,
-  schoolScopePredicate,
+  schoolRecordScopeFilter,
   type GovernmentPrincipal,
 } from "@edumonitor/auth";
 import {
@@ -63,6 +64,7 @@ type IntegrationRow = {
 const ALLOWED_SCOPES = new Set(["attendance.write", "enrollment.write", "staff.write", "finance.write", "finance.transactions.write"]);
 
 function digest(value: string): string { return createHash("sha256").update(value).digest("hex"); }
+function escapeRegex(value: string): string { return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
 function safeIp(value: string): string | null { return isIP(value) ? value : null; }
 function record(value: unknown): Record<string, unknown> { return value as Record<string, unknown>; }
 function stringField(value: unknown, key: string): string | null {
@@ -133,7 +135,7 @@ function ensurePrincipal(value: unknown): GovernmentPrincipal {
 
 @Injectable()
 export class IntegrationService {
-  constructor(private readonly pool: Pool, @Inject(REDIS_CLIENT) private readonly redis: RedisClientType) {}
+  constructor(@Inject(REDIS_CLIENT) private readonly redis: RedisClientType) {}
 
   async issueClientCredentials(authorization: string | undefined, form: unknown, requestIp: string) {
     await this.rateLimit("integration:token-rate:" + digest(requestIp || "unknown"), 30, 60);
@@ -215,14 +217,20 @@ export class IntegrationService {
     const integrationsRaw = await SchoolIntegrationModel.find().sort({ createdAt: -1 }).limit(500).lean().exec();
     const schoolIds = [...new Set(integrationsRaw.map((raw) => String(record(raw).schoolId)).filter(Boolean))];
     if (!schoolIds.length) return [];
-    const scope = schoolScopePredicate("s", actor.geographyScopes, 2);
-    const currentSchools = await this.pool.query<SchoolRow>(
-      "SELECT s.id, s.name, s.official_code AS \"officialCode\", s.status, s.approval_status AS \"approvalStatus\", " +
-        "s.county_id AS \"countyId\", s.sub_county_id AS \"subCountyId\", s.ward_id AS \"wardId\" " +
-        "FROM registry.schools s WHERE s.id = ANY($1::uuid[]) AND " + scope.sql,
-      [schoolIds, ...scope.values],
-    );
-    const visibleSchools = new Map(currentSchools.rows.map((school) => [school.id, school]));
+    const currentSchools = await SchoolModel.find({ $and: [
+      schoolRecordScopeFilter(actor.geographyScopes), { _id: { $in: schoolIds } },
+    ] }).lean().exec();
+    const visibleSchools = new Map(currentSchools.map((raw) => {
+      const row = record(raw);
+      return [String(row._id), {
+        id: String(row._id), name: typeof row.name === "string" ? row.name : null,
+        officialCode: typeof row.officialCode === "string" ? row.officialCode : null,
+        status: String(row.status ?? ""), approvalStatus: String(row.approvalStatus ?? ""),
+        countyId: typeof row.countyId === "string" ? row.countyId : null,
+        subCountyId: typeof row.subCountyId === "string" ? row.subCountyId : null,
+        wardId: typeof row.wardId === "string" ? row.wardId : null,
+      } satisfies SchoolRow];
+    }));
     const integrations = integrationsRaw.flatMap((raw) => {
       const row = record(raw);
       const school = visibleSchools.get(String(row.schoolId));
@@ -275,18 +283,26 @@ export class IntegrationService {
     const parsed = IntegrationSchoolSearchQuerySchema.safeParse({ search: searchValue });
     if (!parsed.success) throw new BadRequestException(parsed.error.flatten());
     const actor = ensurePrincipal(actorValue);
-    const escaped = parsed.data.search.replace(/[\\%_]/g, "\\$&");
-    const scope = schoolScopePredicate("s", actor.geographyScopes, 2);
-    const values: (string | number)[] = ["%" + escaped + "%", ...scope.values, 25];
-    const result = await this.pool.query<{ id: string; name: string; officialCode: string | null; countyName: string | null }>(
-      "SELECT s.id, s.name, s.official_code AS \"officialCode\", gc.name AS \"countyName\" " +
-        "FROM registry.schools s LEFT JOIN geo.counties gc ON gc.id = s.county_id " +
-        "WHERE s.status = 'ACTIVE' AND s.approval_status = 'APPROVED' AND " + scope.sql +
-        " AND (s.name ILIKE $1 ESCAPE E'\\\\' OR s.official_code ILIKE $1 ESCAPE E'\\\\') " +
-        "ORDER BY s.name, s.id LIMIT $" + values.length,
-      values,
-    );
-    return result.rows;
+    const search = new RegExp(escapeRegex(parsed.data.search), "i");
+    const rows = await SchoolModel.find({ $and: [
+      schoolRecordScopeFilter(actor.geographyScopes),
+      { status: "ACTIVE", approvalStatus: "APPROVED" },
+      { $or: [{ name: search }, { officialCode: search }] },
+    ] }).sort({ name: 1, _id: 1 }).limit(25).lean().exec();
+    const countyIds = [...new Set(rows.map((row) => String(record(row).countyId ?? "")).filter(Boolean))];
+    const counties = await CountyModel.find({ _id: { $in: countyIds } }).select("_id name").lean().exec();
+    const countyNames = new Map(counties.map((raw) => {
+      const row = record(raw);
+      return [String(row._id), String(row.name ?? "")];
+    }));
+    return rows.map((raw) => {
+      const row = record(raw);
+      return {
+        id: String(row._id), name: String(row.name),
+        officialCode: typeof row.officialCode === "string" ? row.officialCode : null,
+        countyName: countyNames.get(String(row.countyId)) ?? null,
+      };
+    });
   }
 
   async approve(id: string, actorValue: unknown, metadata: RequestMetadata) {
@@ -392,13 +408,17 @@ export class IntegrationService {
   }
 
   private async loadSchool(id: string): Promise<SchoolRow | null> {
-    const result = await this.pool.query<SchoolRow>(
-      "SELECT id, name, official_code AS \"officialCode\", status, approval_status AS \"approvalStatus\", " +
-        "county_id AS \"countyId\", sub_county_id AS \"subCountyId\", ward_id AS \"wardId\" " +
-        "FROM registry.schools WHERE id = $1 LIMIT 1",
-      [id],
-    );
-    return result.rows[0] ?? null;
+    const raw = await SchoolModel.findById(id).lean().exec();
+    if (!raw) return null;
+    const row = record(raw);
+    return {
+      id: String(row._id), name: typeof row.name === "string" ? row.name : null,
+      officialCode: typeof row.officialCode === "string" ? row.officialCode : null,
+      status: String(row.status ?? ""), approvalStatus: String(row.approvalStatus ?? ""),
+      countyId: typeof row.countyId === "string" ? row.countyId : null,
+      subCountyId: typeof row.subCountyId === "string" ? row.subCountyId : null,
+      wardId: typeof row.wardId === "string" ? row.wardId : null,
+    };
   }
 
   private async resolveCallback(input: CreateWebhookInput): Promise<{ url: URL; address: string; family: number }> {

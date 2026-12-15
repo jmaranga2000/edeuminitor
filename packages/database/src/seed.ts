@@ -1,18 +1,12 @@
 import "dotenv/config";
-import { closeMongo, connectMongo } from "./mongo.js";
-import { GovernmentRoleModel } from "./models.js";
+import { closeMongo, connectMongo, ensureMongoIndexes, GovernmentRoleModel } from "./index.js";
 
-const roles: Array<{ code: string; name: string; description: string; permissions: string[] }> = [
+const roles = [
   {
     code: "NATIONAL_ADMIN",
     name: "National administrator",
     description: "National education system administration.",
-    permissions: [
-      "schools.read", "schools.manage", "schools.verify", "schools.approve", "geography.read", "geography.manage",
-      "attendance.read", "attendance.correct", "enrollment.read", "staff.read", "finance.summary.read",
-      "finance.transactions.read", "finance.reconciliation.read", "reports.read", "reports.export", "reports.manage",
-      "integrations.read", "integrations.manage", "audit.read", "users.manage",
-    ],
+    permissions: ["schools.read", "schools.manage", "schools.verify", "schools.approve", "geography.read", "geography.manage", "attendance.read", "attendance.correct", "enrollment.read", "staff.read", "finance.summary.read", "finance.transactions.read", "finance.reconciliation.read", "reports.read", "reports.export", "reports.manage", "integrations.read", "integrations.manage", "audit.read", "users.manage"],
   },
   {
     code: "NATIONAL_EDUCATION_OFFICER",
@@ -68,26 +62,24 @@ const roles: Array<{ code: string; name: string; description: string; permission
     description: "Platform configuration access; separate from education data privileges.",
     permissions: ["platform.configuration.manage", "audit.read"],
   },
-];
+] as const;
 
-async function seedSystemPermissions(): Promise<void> {
-  await connectMongo("edumonitor-permissions-seed");
+async function seedMongo(): Promise<void> {
+  await connectMongo("edumonitor-mongo-seed");
   try {
+    await ensureMongoIndexes();
     for (const role of roles) {
-      await GovernmentRoleModel.updateOne(
-        { _id: role.code },
-        { $set: { name: role.name, description: role.description, permissions: role.permissions, isActive: true } },
-        { upsert: true },
-      ).exec();
+      await GovernmentRoleModel.updateOne({ _id: role.code }, {
+        $set: { name: role.name, description: role.description, permissions: [...role.permissions], isActive: true },
+      }, { upsert: true }).exec();
     }
-    console.info("System roles and permissions are up to date.");
+    console.info("Seeded " + roles.length + " MongoDB government roles.");
   } finally {
     await closeMongo();
   }
 }
 
-void seedSystemPermissions().catch((error: unknown) => {
-  const message = error instanceof Error ? error.message : "Unknown seed failure.";
-  console.error("Database seed failed: " + message);
+void seedMongo().catch((error: unknown) => {
+  console.error("MongoDB seed failed: " + (error instanceof Error ? error.message : "Unknown error."));
   process.exitCode = 1;
 });

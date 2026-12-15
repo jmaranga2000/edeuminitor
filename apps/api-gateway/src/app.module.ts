@@ -1,20 +1,48 @@
 import { Module } from "@nestjs/common";
 import { APP_GUARD } from "@nestjs/core";
 import { createClient } from "redis";
-import { GovernmentPrincipalGuard } from "@edumonitor/auth";
+import { GovernmentPrincipalGuard, MachineTokenGuard } from "@edumonitor/auth";
+import { AttendanceController, AttendanceIngestionController } from "../../attendance-service/src/attendance.controller.js";
+import { AttendanceService } from "../../attendance-service/src/attendance.service.js";
+import { EnrollmentController, EnrollmentIngestionController } from "../../enrollment-service/src/enrollment.controller.js";
+import { EnrollmentService } from "../../enrollment-service/src/enrollment.service.js";
+import { FinanceController, FinanceIngestionController } from "../../finance-service/src/finance.controller.js";
+import { FinanceService } from "../../finance-service/src/finance.service.js";
+import { IntegrationAuthController, IntegrationAdminController } from "../../integration-service/src/integration.controller.js";
+import { IntegrationService } from "../../integration-service/src/integration.service.js";
+import { SchoolRegistryController } from "../../school-registry-service/src/school-registry.controller.js";
+import { SchoolRegistryService } from "../../school-registry-service/src/school-registry.service.js";
+import { GeospatialController } from "../../geospatial-service/src/geospatial.controller.js";
+import { GeospatialService } from "../../geospatial-service/src/geospatial.service.js";
+import { StaffController, StaffIngestionController } from "../../staff-service/src/staff.controller.js";
+import { StaffService } from "../../staff-service/src/staff.service.js";
 import { AuthController } from "./auth/auth.controller.js";
 import { GovernmentAuthService, REDIS_CLIENT } from "./auth/government-auth.service.js";
 import { HealthController } from "./health/health.controller.js";
-import { GeographyProxyController, SchoolRegistryProxyController } from "./registry-proxy.controller.js";
-import { InternalServiceProxy } from "./internal-service-proxy.js";
-import { IntegrationAdminProxyController, IntegrationTokenProxyController } from "./integration-proxy.controller.js";
 import { AdminUsersController } from "./admin-users.controller.js";
 import { AdminUsersService } from "./admin-users.service.js";
-import { IngestionProxyController } from "./ingestion-proxy.controller.js";
-import { AttendanceProxyController, EnrollmentProxyController, FinanceProxyController, StaffProxyController } from "./monitoring-proxy.controller.js";
+import { EventIngestionRuntime } from "./event-ingestion.runtime.js";
+
+const controllers = [
+  AuthController,
+  HealthController,
+  AdminUsersController,
+  SchoolRegistryController,
+  GeospatialController,
+  IntegrationAuthController,
+  IntegrationAdminController,
+  AttendanceController,
+  AttendanceIngestionController,
+  EnrollmentController,
+  EnrollmentIngestionController,
+  StaffController,
+  StaffIngestionController,
+  FinanceController,
+  FinanceIngestionController,
+];
 
 @Module({
-  controllers: [AuthController, HealthController, SchoolRegistryProxyController, GeographyProxyController, IntegrationAdminProxyController, IntegrationTokenProxyController, AdminUsersController, AttendanceProxyController, EnrollmentProxyController, StaffProxyController, FinanceProxyController, IngestionProxyController],
+  controllers,
   providers: [
     {
       provide: REDIS_CLIENT,
@@ -22,7 +50,6 @@ import { AttendanceProxyController, EnrollmentProxyController, FinanceProxyContr
         const redisUrl = process.env.REDIS_URL;
         const client = createClient(redisUrl ? { url: redisUrl } : {});
         client.on("error", (error) => {
-          // Avoid logging connection URLs or credentials.
           process.stderr.write("Redis connection error: " + (error instanceof Error ? error.name : "unknown") + "\n");
         });
         await client.connect();
@@ -31,7 +58,15 @@ import { AttendanceProxyController, EnrollmentProxyController, FinanceProxyContr
     },
     GovernmentAuthService,
     AdminUsersService,
-    InternalServiceProxy,
+    AttendanceService,
+    EnrollmentService,
+    StaffService,
+    FinanceService,
+    IntegrationService,
+    SchoolRegistryService,
+    GeospatialService,
+    EventIngestionRuntime,
+    MachineTokenGuard,
     { provide: APP_GUARD, useClass: GovernmentPrincipalGuard },
   ],
 })

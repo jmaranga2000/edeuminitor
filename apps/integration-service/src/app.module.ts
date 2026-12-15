@@ -1,8 +1,6 @@
 import { Module } from "@nestjs/common";
 import { APP_GUARD } from "@nestjs/core";
 import { createClient } from "redis";
-import { Pool } from "pg";
-import { createDatabasePool } from "@edumonitor/database";
 import { GovernmentPrincipalGuard } from "@edumonitor/auth";
 import { REDIS_CLIENT } from "./trusted-principal.tokens.js";
 import { HealthController } from "./health.controller.js";
@@ -12,7 +10,6 @@ import { IntegrationService } from "./integration.service.js";
 @Module({
   controllers: [HealthController, IntegrationAuthController, IntegrationAdminController],
   providers: [
-    { provide: Pool, useFactory: () => createDatabasePool({ applicationName: "edumonitor-integration-service-registry-read" }) },
     {
       provide: REDIS_CLIENT,
       useFactory: async () => {

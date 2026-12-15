@@ -17,7 +17,7 @@ After reviewing the data and maintenance window, run:
 
 ```powershell
 $env:CONFIRM_EDUMONITOR_INTEGRATION_MIGRATION = "YES"
-pnpm db:migrate-integration-data
+npm run db:migrate-integration-data
 ```
 
 The copy is idempotent and inserts missing Mongo records without overwriting records already changed after a prior run. It migrates client verifiers, approval state and scopes, encrypted callback secrets, credential-rotation history, sync logs, data-quality issues, delivery attempts, and append-only audit records. Webhooks without stored ciphertext are imported paused with a rotation-required marker; they are not activated.
@@ -30,7 +30,7 @@ Fee structures now permit versioned records by effective date. The index migrati
 
 ```powershell
 $env:CONFIRM_EDUMONITOR_MONGO_INGESTION_INDEX_MIGRATION = "YES"
-pnpm db:migrate-mongo-ingestion-indexes
+npm run db:migrate-mongo-ingestion-indexes
 ```
 
 Neither migration runs during application startup. Do not route traffic to the new integration service until the copy and index migration are reviewed. Keep PostgreSQL backups until the rollback window is closed. New writes after cutover live in MongoDB and must be reconciled before rollback to the old writer.

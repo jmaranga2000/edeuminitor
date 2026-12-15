@@ -2,26 +2,36 @@
   "name": "edumonitor-kenya",
   "private": true,
   "version": "0.1.0",
-  "packageManager": "pnpm@10.10.0",
+  "packageManager": "npm@11.21.3",
   "engines": {
-    "node": ">=20.19.0"
+    "node": ">=20.19.0",
+    "npm": ">=10.0.0"
   },
   "scripts": {
-    "dev": "turbo run dev --parallel",
-    "build": "turbo run build",
+    "dev": "turbo run dev --parallel --filter=@edumonitor/app --filter=@edumonitor/monolith-api",
+    "build": "turbo run build --filter=@edumonitor/app --filter=@edumonitor/monolith-api",
     "lint": "turbo run lint",
-    "typecheck": "turbo run typecheck",
+    "typecheck": "turbo run typecheck --filter=@edumonitor/app --filter=@edumonitor/monolith-api",
     "test": "turbo run test",
     "db:migrate": "tsx packages/database/src/migrate.ts",
     "infra:up": "docker compose -f infrastructure/docker/compose.yaml up -d",
     "infra:down": "docker compose -f infrastructure/docker/compose.yaml down",
     "db:seed": "tsx packages/database/src/seed.ts",
     "db:migrate-mongo-ingestion-indexes": "tsx scripts/migrate-mongo-ingestion-indexes.ts",
-    "db:migrate-integration-data": "tsx scripts/migrate-integration-data.ts"
+    "db:migrate-integration-data": "tsx scripts/migrate-integration-data.ts",
+    "auth:bootstrap-admin": "tsx apps/api-gateway/src/auth/bootstrap-national-admin.ts",
+    "db:migrate-government-users-local-auth": "tsx scripts/migrate-government-users-to-local-auth.ts"
   },
   "devDependencies": {
     "turbo": "^2.5.0",
     "tsx": "^4.19.0",
     "typescript": "^5.8.3"
-  }
+  },
+  "workspaces": [
+    "app",
+    "apps/*",
+    "workers/*",
+    "packages/*",
+    "adapters/*"
+  ]
 }

@@ -2,13 +2,13 @@ import "dotenv/config";
 import "reflect-metadata";
 import { ValidationPipe } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
-import { connectMongo, ensureMongoIndexes } from "@edumonitor/database";
+import { closeMongo, connectMongo, ensureMongoIndexes } from "@edumonitor/database";
 import { AppModule } from "./app.module.js";
 import { GovernmentAuthService } from "./auth/government-auth.service.js";
 import { gatewayAuthMiddleware } from "./auth/gateway-auth.middleware.js";
 
 async function bootstrap(): Promise<void> {
-  const mongo = await connectMongo("edumonitor-api-gateway");
+  const mongo = await connectMongo("edumonitor-monolith");
   await ensureMongoIndexes();
   const app = await NestFactory.create(AppModule, { bufferLogs: true });
   app.setGlobalPrefix("v1");
@@ -21,7 +21,9 @@ async function bootstrap(): Promise<void> {
   app.use(gatewayAuthMiddleware(app.get(GovernmentAuthService)));
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
   app.enableShutdownHooks();
-  app.getHttpAdapter().getInstance().on("close", () => { void mongo.close(); });
+  app.getHttpAdapter().getInstance().on("close", () => {
+    void closeMongo();
+  });
   const port = Number(process.env.PORT ?? 4000);
   await app.listen(port, "0.0.0.0");
 }
