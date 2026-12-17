@@ -1,0 +1,36 @@
+{
+  "services": {
+    "portal": {
+      "root": ".",
+      "framework": "nextjs",
+      "bindings": [
+        {
+          "type": "service",
+          "service": "api",
+          "format": "url",
+          "env": "EDUMONITOR_API_URL"
+        }
+      ],
+      "installCommand": "npm ci",
+      "buildCommand": "npm run build:portal",
+      "devCommand": "npm run dev:portal"
+    },
+    "api": {
+      "root": ".",
+      "framework": "nestjs",
+      "entrypoint": "src/api/main.ts",
+      "installCommand": "npm ci",
+      "devCommand": "npm run dev:api"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": { "service": "api" }
+    },
+    {
+      "source": "/(.*)",
+      "destination": { "service": "portal" }
+    }
+  ]
+}

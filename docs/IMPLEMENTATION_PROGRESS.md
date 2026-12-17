@@ -8,23 +8,23 @@ Updated: 2026-12-15
 - [x] Remove proxy controllers from the running API module; domain controllers now call their services in-process and retain the existing `v1` routes.
 - [x] Share one Redis client and one Mongoose connection across the API modules; use MongoDB for all EduMonitor application data.
 - [x] Add the event ingestion consumer and outbox publisher to the API lifecycle behind `EDUMONITOR_BACKGROUND_WORKERS=true`.
-- [x] Filter default development, typecheck, and build commands to the Next.js portal and the modular monolith API.
+- [x] Consolidate dependencies and TypeScript settings into one root package and one root configuration.
 - [x] Convert school registry, geography, and integration repositories to MongoDB/Mongoose; the approved geography dataset and existing-record migration remain pending.
 - [ ] Implement the other worker placeholders as in-process scheduled modules when their domain logic is ready.
 
-The Next.js portal remains a separate web client deployment. The EduCBE source applications also remain independent external systems.
+The portal and API use the same root dependency installation and are routed through one Vercel project. The EduCBE source applications remain independent external systems.
 
 ## Phase 1 — Project foundation
 
 - [x] Create the Desktop monorepo layout and architecture documentation.
-- [x] Configure npm workspaces, Turborepo, and strict TypeScript settings.
+- [x] Configure one root npm package and one strict TypeScript configuration.
 - [x] Create the Next.js government portal shell without fabricated dashboards.
 - [x] Create the NestJS API monolith and health endpoint.
 - [x] Configure local MongoDB replica-set, Redis, and RabbitMQ services; government sign-in no longer uses Keycloak.
 - [x] Create the initial service-owned schema migrations, RBAC tables, geographic scopes, and append-only audit storage.
 - [x] Add the native pg migration runner with checksums, ledger, transactions, and advisory locking.
 - [x] Add idempotent system permission seeding and CI configuration.
-- [x] Restore workspace dependencies and generate the npm package-lock.
+- [x] Install dependencies from the root npm package and generate the npm package-lock.
 - [x] Repair the MongoDB migration runner, local auth/session guards, portal level selection, and Windows test scripts found by source validation.
 - [x] Add local infrastructure health checks for MongoDB, Redis, and RabbitMQ.
 - [x] Make CI install from the committed lockfile and build deployable applications.

@@ -22,7 +22,7 @@ Attendance is one daily grade/stream aggregate per request. A changed report for
 
 ## Payload fields
 
-The authoritative Zod definitions are in `packages/contracts/src/schemas/ingestion.ts`.
+The authoritative Zod definitions are in `src/shared/contracts/schemas/ingestion.ts`.
 
 - Attendance: academic year, date, grade/stream, enrolled, present, absent, late, excused, and unknown counts. Counts are bounded and cross-checked; late cannot exceed present.
 - Staff attendance: date, staff category, total, present, absent, on-leave, and unknown counts.

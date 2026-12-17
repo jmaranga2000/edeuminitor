@@ -1,240 +1,28 @@
-# Project File Manifest
+# Project file manifest
 
-This inventory covers the EduMonitor project and the Phase 5 ingestion additions. No files in the existing EduCBE project were modified. Local secret files and generated build directories are excluded.
+EduMonitor is a modular monolith with one root Node project. All source directories share the root `package.json`, `package-lock.json`, and `tsconfig.json`; local development uses one root `node_modules`. Child directories do not define independent Node packages. Vercel builds its portal and API services separately from the same root manifest.
 
-- .env.example
-- .github/workflows/ci.yml
-- .gitignore
-- .npmrc
-- README.md
-- adapters/educbe/README.md
-- adapters/educbe/package.json
-- adapters/external-systems/README.md
-- adapters/external-systems/package.json
-- apps/analytics-service/README.md
-- apps/analytics-service/package.json
-- apps/api-gateway/README.md
-- apps/api-gateway/package.json
-- apps/api-gateway/src/app.module.ts
-- apps/api-gateway/src/admin-users.service.ts
-- apps/api-gateway/src/auth/government-auth.service.ts
-- apps/api-gateway/src/health/health.controller.ts
-- apps/api-gateway/src/integration-proxy.controller.ts
-- apps/api-gateway/src/internal-service-proxy.ts
-- apps/api-gateway/src/monitoring-proxy.controller.ts
-- apps/api-gateway/src/main.ts
-- apps/api-gateway/src/registry-proxy.controller.ts
-- apps/api-gateway/tsconfig.build.json
-- apps/api-gateway/tsconfig.json
-- apps/attendance-service/README.md
-- apps/attendance-service/package.json
-- apps/attendance-service/src/app.module.ts
-- apps/attendance-service/src/attendance.controller.ts
-- apps/attendance-service/src/attendance.service.ts
-- apps/attendance-service/src/health.controller.ts
-- apps/attendance-service/src/main.ts
-- apps/attendance-service/tsconfig.build.json
-- apps/attendance-service/tsconfig.json
-- apps/audit-service/README.md
-- apps/audit-service/package.json
-- apps/enrollment-service/README.md
-- apps/enrollment-service/package.json
-- apps/enrollment-service/src/app.module.ts
-- apps/enrollment-service/src/enrollment.controller.ts
-- apps/enrollment-service/src/enrollment.service.ts
-- apps/enrollment-service/src/health.controller.ts
-- apps/enrollment-service/src/main.ts
-- apps/enrollment-service/tsconfig.build.json
-- apps/enrollment-service/tsconfig.json
-- apps/finance-service/README.md
-- apps/finance-service/package.json
-- apps/finance-service/src/app.module.ts
-- apps/finance-service/src/finance.controller.ts
-- apps/finance-service/src/finance.service.ts
-- apps/finance-service/src/health.controller.ts
-- apps/finance-service/src/main.ts
-- apps/finance-service/tsconfig.build.json
-- apps/finance-service/tsconfig.json
-- apps/geospatial-service/README.md
-- apps/geospatial-service/package.json
-- apps/geospatial-service/src/app.module.ts
-- apps/geospatial-service/src/geospatial.controller.ts
-- apps/geospatial-service/src/geospatial.service.ts
-- apps/geospatial-service/src/health/health.controller.ts
-- apps/geospatial-service/src/import-geography.ts
-- apps/geospatial-service/src/main.ts
-- apps/geospatial-service/tsconfig.build.json
-- apps/geospatial-service/tsconfig.json
-- app/README.md
-- app/app/(dashboard)/integrations/page.tsx
-- app/app/(dashboard)/layout.tsx
-- app/app/(dashboard)/geography/page.tsx
-- app/app/(dashboard)/schools/page.tsx
-- app/app/globals.css
-- app/app/layout.tsx
-- app/app/page.tsx
-- app/components/geography/geography-browser.tsx
-- app/components/integrations/integration-management-screen.tsx
-- app/components/schools/school-registry-screen.tsx
-- app/next-env.d.ts
-- app/next.config.ts
-- app/package.json
-- app/postcss.config.mjs
-- app/tsconfig.json
-- apps/integration-service/README.md
-- apps/integration-service/package.json
-- apps/integration-service/src/integration.controller.ts
-- apps/integration-service/src/integration.service.ts
-- apps/notification-service/README.md
-- apps/notification-service/package.json
-- apps/school-registry-service/README.md
-- apps/school-registry-service/package.json
-- apps/school-registry-service/src/app.module.ts
-- apps/school-registry-service/src/health/health.controller.ts
-- apps/school-registry-service/src/main.ts
-- apps/school-registry-service/src/school-registry.controller.ts
-- apps/school-registry-service/src/school-registry.service.ts
-- apps/school-registry-service/tsconfig.build.json
-- apps/school-registry-service/tsconfig.json
-- apps/staff-service/README.md
-- apps/staff-service/package.json
-- apps/staff-service/src/app.module.ts
-- apps/staff-service/src/health.controller.ts
-- apps/staff-service/src/main.ts
-- apps/staff-service/src/staff.controller.ts
-- apps/staff-service/src/staff.service.ts
-- apps/staff-service/tsconfig.build.json
-- apps/staff-service/tsconfig.json
-- database/migrations/0001_extensions.sql
-- database/migrations/0002_geography.sql
-- database/migrations/0003_school_registry.sql
-- database/migrations/0004_integrations.sql
-- database/migrations/0005_attendance.sql
-- database/migrations/0006_enrollment.sql
-- database/migrations/0007_staff.sql
-- database/migrations/0008_finance.sql
-- database/migrations/0009_event_inbox_outbox.sql
-- database/migrations/0010_reporting.sql
-- database/migrations/0011_audit.sql
-- database/migrations/0012_registry_workflow.sql
-- database/migrations/0013_geography_import_ledger.sql
-- database/migrations/0014_school_approval_permission.sql
-- database/migrations/0015_geography_manage_permission.sql
-- database/migrations/0016_scoped_school_management.sql
-- database/migrations/0017_identity_integrations_phase3.sql
-- database/migrations/0018_integration_health_from_sync.sql
-- database/migrations/0019_eventing_delivery_reliability.sql
-- database/seeds/counties.sql
-- database/seeds/system-permissions.sql
-- docs/IMPLEMENTATION_ISSUES.md
-- docs/IMPLEMENTATION_PROGRESS.md
-- docs/PROJECT_FILE_MANIFEST.md
-- docs/integration/SCHOOL_CLIENT_ONBOARDING.md
-- docs/security/PHASE_3_IDENTITY.md
-- docs/PROJECT_FILE_MANIFEST.md
-- docs/architecture/ARCHITECTURE.md
-- docs/architecture/ARCHITECTURE_DECISIONS.md
-- docs/deployment/LOCAL_DEVELOPMENT.md
-- docs/deployment/PRODUCTION_DEPLOYMENT.md
-- docs/integration/EDUCBE_INTEGRATION.md
-- docs/security/SECURITY_BASELINE.md
-- infrastructure/docker/compose.yaml
-- package.json
-- packages/auth/README.md
-- packages/auth/package.json
-- packages/auth/src/index.ts
-- packages/auth/src/internal-principal.ts
-- packages/auth/src/geo-scope.ts
-- packages/auth/src/nest-guard.ts
-- packages/auth/src/principal.test.ts
-- packages/auth/src/principal.ts
-- packages/auth/src/trusted-principal-middleware.ts
-- packages/auth/tsconfig.json
-- packages/contracts/package.json
-- packages/contracts/src/index.ts
-- packages/contracts/src/events/event-envelope.ts
-- packages/contracts/src/schemas/integration.test.ts
-- packages/contracts/src/schemas/integration.ts
-- packages/contracts/src/schemas/monitoring.test.ts
-- packages/contracts/src/schemas/monitoring.ts
-- packages/contracts/src/schemas/geography.ts
-- packages/contracts/src/schemas/registry-response.ts
-- packages/contracts/src/schemas/school.test.ts
-- packages/contracts/src/schemas/school.ts
-- packages/contracts/tsconfig.json
-- packages/database/README.md
-- packages/database/package.json
-- packages/database/src/index.ts
-- packages/database/src/migrate.ts
-- packages/database/src/models.ts
-- packages/database/src/mongo-indexes.ts
-- packages/database/src/mongo.ts
-- packages/database/src/pool.ts
-- packages/database/src/seed.ts
-- packages/database/tsconfig.json
-- packages/geo/README.md
-- packages/geo/package.json
-- packages/geo/src/index.ts
-- packages/geo/src/validate-dataset.test.ts
-- packages/geo/src/validate-dataset.ts
-- packages/geo/tsconfig.json
-- packages/logger/README.md
-- packages/logger/package.json
-- packages/messaging/README.md
-- packages/messaging/package.json
-- packages/messaging/src/event-utils.test.ts
-- packages/messaging/src/event-utils.ts
-- packages/messaging/src/index.ts
-- packages/messaging/src/outbox.ts
-- packages/messaging/src/rabbitmq.ts
-- packages/messaging/tsconfig.json
-- packages/observability/README.md
-- packages/observability/package.json
-- packages/security/README.md
-- packages/security/package.json
-- packages/testing/README.md
-- packages/testing/package.json
-- packages/validation/README.md
-- packages/validation/package.json
-- package.json workspaces configuration
-- tsconfig.base.json
-- turbo.json
-- workers/attendance-aggregation-worker/README.md
-- workers/attendance-aggregation-worker/package.json
-- workers/dead-letter-recovery-worker/README.md
-- workers/dead-letter-recovery-worker/package.json
-- workers/event-ingestion-worker/README.md
-- workers/event-ingestion-worker/package.json
-- workers/event-ingestion-worker/src/event-worker.test.ts
-- workers/event-ingestion-worker/src/event-worker.ts
-- workers/event-ingestion-worker/src/main.ts
-- workers/event-ingestion-worker/tsconfig.build.json
-- workers/event-ingestion-worker/tsconfig.json
-- workers/finance-aggregation-worker/README.md
-- workers/finance-aggregation-worker/package.json
-- workers/reconciliation-worker/README.md
-- workers/reconciliation-worker/package.json
-- workers/report-generation-worker/README.md
-- workers/report-generation-worker/package.json
-- workers/webhook-delivery-worker/README.md
-- workers/webhook-delivery-worker/package.json
+## Root configuration
 
+- `package.json`: shared runtime and development dependencies, scripts, and Node requirements.
+- `package-lock.json`: reproducible root installation.
+- `tsconfig.json`: shared TypeScript settings for the portal, API, and imported domain modules.
+- `vercel.json`: one Vercel project with the portal and API routed under the same domain.
+- `.env.example`: local MongoDB, Redis, and RabbitMQ configuration template.
 
-Phase 5 additions:
-- apps/api-gateway/src/ingestion-proxy.controller.ts
-- docs/deployment/INTEGRATION_MONGO_CUTOVER.md
-- docs/integration/INGESTION_CONTRACT_V1.md
-- packages/auth/src/machine-nest-guard.ts
-- packages/auth/src/machine-token.ts
-- packages/contracts/src/schemas/ingestion.ts
-- packages/contracts/src/schemas/ingestion.test.ts
-- packages/database/src/ingestion.ts
-- packages/database/src/ingestion-events.ts
-- packages/database/src/ingestion-events.test.ts
-- packages/database/src/integration-context.ts
-- packages/database/package.json
-- scripts/migrate-integration-data.ts
-- scripts/migrate-mongo-ingestion-indexes.ts
-- workers/event-ingestion-worker/src/event-worker.ts
-- workers/event-ingestion-worker/src/main.ts
-- workers/event-ingestion-worker/README.md
+## Source folders
+
+- `src/app/`: Next.js government portal routes and layouts.
+- `src/components/`, `src/features/`, `src/hooks/`, and `src/lib/`: portal UI and browser/server helpers.
+- `src/api/`: NestJS application entrypoint, auth, administration, routing, and lifecycle modules.
+- `src/domains/`: school registry, geography, integrations, attendance, enrollment, staff, and finance modules imported directly by the API monolith.
+- `src/shared/`: contracts, database, auth, geography, messaging, and security modules used across the monolith.
+- `src/workers/`: background worker code; there are no separate npm packages.
+- `src/scripts/`: migration, seed, development, and operational scripts.
+- `adapters/`: external system adapter documentation and future adapter code.
+- `database/`: MongoDB deployment and infrastructure definitions.
+- `infrastructure/`: local development, monitoring, and deployment resources.
+- `docs/`: architecture, security, integration, and deployment documentation.
+- `.github/workflows/`: CI configuration.
+
+The EduCBE school management applications remain external systems and are not part of the EduMonitor Node project.

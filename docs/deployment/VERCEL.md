@@ -1,29 +1,50 @@
-# Vercel Projects
+# Single Vercel project
 
-EduMonitor is deployed as multiple Vercel Projects connected to the same monorepo. Configure each project with its own Root Directory; do not deploy all workspaces as one Vercel project.
+EduMonitor is configured to deploy from one Vercel project and one public domain using Vercel Services. The project contains two build services:
 
-## Portal project
+- `portal` builds the Next.js government portal from `src/app/`.
+- `api` builds the NestJS API monolith from `src/api/`. That Nest app composes the registry, geography, integrations, attendance, enrollment, staff, finance, and auth modules.
 
-- Root Directory: `app`
-- Framework: Next.js
-- Set `API_GATEWAY_URL` to the API Gateway deployment origin, for example `https://<api-gateway-domain>`. Use the origin only, without `/v1` or a trailing slash.
-- Include workspace source outside the Root Directory so `@edumonitor/contracts` and root lock/workspace files are available during install and build.
+The repository has one root `package.json`, `tsconfig.json`, and npm lockfile; application folders contain source code only. Local development installs one root `node_modules`. Vercel builds the portal and API in separate service build environments, each using the root manifest and lockfile. The root `vercel.json` routes `/api/*` to the API service and all other paths to the portal. Both are part of one deployment, share project environment variables, and use the same public domain. Vercel Services is currently in Beta.
 
-The portal rewrites `/api/v1/*` requests to `API_GATEWAY_URL/v1/*`. On Vercel, a missing or localhost API URL now stops the portal build with a configuration error instead of silently routing sign-in to localhost.
+All application code is under the same root `src/` folder. Both Vercel services use the repository root (`.`) as their service root, so they share the same package manifest and TypeScript configuration. The portal builds from `src/app/`; the NestJS API entrypoint is `src/api/main.ts`.
 
-## API Gateway project
+## Vercel project setup
 
-- Root Directory: `apps/api-gateway`
-- Framework: NestJS
-- Build Command: `npm run build` (the gateway builds its workspace packages before compiling its function)
-- Include workspace source outside the Root Directory for `packages/*`.
-- Set `GOVERNMENT_PORTAL_ORIGIN` to the portal deployment's exact HTTPS origin, with no trailing slash.
-- Configure `MONGODB_URI` for the intended database. Redis is optional and not needed by the API services.
-- Set `SESSION_COOKIE_SECURE=true` for HTTPS.
-- Set `AUTH_ENCRYPTION_KEY` as a private 32-byte key encoded as 64 hex characters. Use a deployment-specific secret; do not copy the local development key.
+1. Use the current portal Vercel project as the unified project so its existing domain stays attached. A fresh project is optional if you want to verify the migration before switching the domain.
+2. Set the project's Root Directory to the repository root (`.`). Both service roots are already declared as `.` in `vercel.json`.
+3. Let the root `vercel.json` control builds and routing. Remove dashboard overrides that force a single framework, build command, output directory, or a nested Root Directory.
+4. Enable Vercel Services for the project if Vercel prompts for Beta access. Use a recent Vercel CLI (48.4.0 or later) for local `vercel dev`.
+5. Keep the portal's production domain attached to this project. Configure that exact origin below.
+6. Copy the API project's required environment variables into this project, redeploy, and verify sign-in. Retire the separate API Gateway project after the combined deployment works.
 
-The API checks the browser request's Origin against `GOVERNMENT_PORTAL_ORIGIN`. A mismatch rejects sign-in even when the email and password are correct.
+Vercel Services routes `/api/v1/...` to the API service without removing the `/api` prefix. The gateway therefore serves `/api/v1/...` on Vercel and retains `/v1/...` for local development. Browser API requests stay same-origin. The portal uses a private service binding for its server-side session check.
+
+## Environment variables
+
+Set these on the single Vercel project for the appropriate Production, Preview, and Development environments. Services share the project's variables.
+
+- `MONGODB_URI`: MongoDB connection string for this environment.
+- `AUTH_ENCRYPTION_KEY`: deployment-specific 32-byte key encoded as 64 hexadecimal characters.
+- `GOVERNMENT_PORTAL_ORIGIN`: exact HTTPS origin of the portal, such as `https://digidwel.com`, with no path or trailing slash. The API validates this against the login request's `Origin` header.
+- `SESSION_COOKIE_SECURE=true`: use secure cookies on HTTPS.
+- `EDUMONITOR_VERCEL_SERVICES=true`: make the gateway serve the `/api/v1/...` path delivered by Vercel Services.
+- `SESSION_IDLE_TTL_SECONDS` and `SESSION_ABSOLUTE_TTL_SECONDS`: session lifetime settings, if overriding defaults.
+- `MONGODB_MAX_POOL_SIZE`: optional MongoDB pool size override.
+- `REDIS_URL`: optional. Redis is not required for authentication or API startup.
+- `EDUMONITOR_BACKGROUND_WORKERS=false`: keep long-running RabbitMQ consumers disabled in Vercel Functions.
+
+The portal's server-side session check uses the private `EDUMONITOR_API_URL` service binding generated from `vercel.json`. Remove `API_GATEWAY_URL` from the unified project; it is only needed by the old split deployment.
+
+For authenticated Preview deployments, set `GOVERNMENT_PORTAL_ORIGIN` to the exact preview origin being tested. The strict origin check rejects a mismatch.
+
+## Local development
+
+Run `npm run dev` from the repository root to start the portal and API gateway. The Next.js rewrite sends `/api/v1/*` to the local gateway's `/v1/*` routes. To exercise Vercel's shared-domain service routing locally, use `npx vercel@latest dev` from the repository root with `EDUMONITOR_VERCEL_SERVICES=true` in that process environment.
 
 ## Troubleshooting sign-in
 
-In the Vercel dashboard, check the Production environment variables for both projects, then redeploy each project after changing them. In the portal project's deployment logs, confirm the build used the API Gateway origin. In the API Gateway project's runtime logs, inspect the login request for workspace-package resolution, MongoDB, origin, or password errors. Never paste secret environment values or temporary passwords into logs or support messages.
+- A 404 for `/api/v1/auth/login` usually means the Vercel project Root Directory is not the repository root, Vercel Services routing was not enabled, or the latest root `vercel.json` has not been deployed.
+- A 403 stating that the request origin is invalid means `GOVERNMENT_PORTAL_ORIGIN` does not exactly match the portal origin.
+- A 5xx error means inspect the API service logs and confirm the MongoDB connection string and network access allow Vercel.
+- In Vercel, redeploy after changing project environment variables. Never paste secret environment values or temporary passwords into logs or support messages.

@@ -6,4 +6,4 @@ The event-ingestion worker stores accepted envelopes in the durable inbox before
 
 Services should call `enqueueOutboxEvent` with the same PostgreSQL transaction client used for their domain write. The worker claims due outbox rows with leases, publishes with RabbitMQ confirms, and retries failed sends with capped exponential backoff. Delivery is at-least-once: consumers must remain idempotent, including around a broker confirmation followed by a database update failure.
 
-Run focused checks with `npm run test --workspace=@edumonitor/messaging` and typecheck/build the worker and any service using the outbox helper. Live broker and database recovery tests require the local infrastructure.
+Run the complete unit suite with `npm test` from the repository root. Live broker and database recovery checks require the local infrastructure.

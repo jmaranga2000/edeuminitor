@@ -21,7 +21,9 @@ Copy .env.example to .env.local before seeding. In development, SEED_LOGIN_ACCOU
 
 Set a private AUTH_ENCRYPTION_KEY before enrolling administrator authenticators. Generate it with openssl rand -hex 32. For a controlled environment where local seeded accounts are disabled, set SEED_LOGIN_ACCOUNTS=false, seed roles with npm run db:seed:roles, then use BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_NAME with npm run auth:bootstrap-admin. Start local infrastructure with npm run infra:up; set EDUMONITOR_BACKGROUND_WORKERS=true when RabbitMQ is available and the in-process event consumer should start.
 
-The default workspace commands run and build only the portal and the monolith API:
+All source folders share the root `package.json`, `tsconfig.json`, lockfile, and `node_modules`. The portal and API modules are started together from the repository root:
+
+All application code lives under the single `src/` directory: `src/app/` contains the Next.js portal; `src/api/` contains the NestJS gateway and auth; `src/domains/` contains the domain modules; `src/shared/` contains shared auth, contracts, database, geography, messaging, and security code; `src/workers/` contains background worker code; and `src/scripts/` contains maintenance and seed scripts. SQL migrations and infrastructure configuration remain in their dedicated root folders.
 
 ~~~sh
 npm run typecheck

@@ -10,7 +10,7 @@
 6. The EduCBE source code exists in multiple local folders and uses MongoDB/Mongoose, but the authoritative checkout and field mappings are unconfirmed. The push API contract is implemented but needs owner approval; source-side outbox/read APIs, dedicated credentials, callback registration, and a tested sandbox are still required.
 7. Initial pilot roster and authorized school registry identifiers were not supplied.
 8. No workload estimates or retention approval were supplied for selecting partition boundaries or automated data-retention actions.
-9. Resolved: npm workspaces are configured and package-lock.json is generated for reproducible installs.
+9. Resolved: dependencies and scripts are consolidated into the root npm package with a root package-lock.json.
 10. A CD provider, deployment target, cloud region, and localization evidence have not been selected; only CI is implemented. Staging and production environments are not provisioned.
 
 ## Engineering constraints
