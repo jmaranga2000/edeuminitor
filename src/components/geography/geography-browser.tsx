@@ -2,7 +2,7 @@
 
 import { sessionFetch } from "@/lib/session-fetch";
 import { useEffect, useState } from "react";
-import { GeographyAreaListSchema, type GeographyArea } from "../../shared/contracts/index.js";
+import { GeographyAreaListSchema, type GeographyArea } from "../../shared/contracts/index";
 
 type LoadState = "loading" | "ready" | "auth" | "error";
 

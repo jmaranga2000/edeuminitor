@@ -8,7 +8,7 @@ import {
   IntegrationSchoolSearchResultsSchema,
   type IntegrationDashboardItem,
   type IntegrationSchoolOption,
-} from "../../shared/contracts/index.js";
+} from "../../shared/contracts/index";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 type Notice = { kind: "auth" | "error"; message: string } | null;

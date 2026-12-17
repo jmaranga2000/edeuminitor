@@ -10,10 +10,10 @@
   },
   "scripts": {
     "dev": "node src/scripts/dev.mjs",
-    "dev:portal": "next dev --webpack -p 3000",
+    "dev:portal": "next dev -p 3000",
     "dev:api": "node --conditions=development --import tsx --watch src/api/main.ts",
     "build": "npm run build:portal && npm run build:api",
-    "build:portal": "next build --webpack",
+    "build:portal": "next build",
     "build:api": "npm run typecheck",
     "start": "next start -p 3000",
     "start:api": "node --import tsx src/api/main.ts",

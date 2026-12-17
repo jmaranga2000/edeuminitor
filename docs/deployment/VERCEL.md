@@ -9,6 +9,8 @@ The repository has one root `package.json`, `tsconfig.json`, and npm lockfile; a
 
 All application code is under the same root `src/` folder. Both Vercel services use the repository root (`.`) as their service root, so they share the same package manifest and TypeScript configuration. The portal builds from `src/app/`; the NestJS API entrypoint is `src/api/main.ts`.
 
+Keep the portal's Vercel Output Directory at its default (`.next`) and let `vercel.json` run `npm run build:portal`. The portal build uses Next.js 16's default Turbopack pipeline; do not append `--webpack` or configure a custom output directory.
+
 ## Vercel project setup
 
 1. Use the current portal Vercel project as the unified project so its existing domain stays attached. A fresh project is optional if you want to verify the migration before switching the domain.
@@ -23,6 +25,8 @@ Vercel Services routes `/api/v1/...` to the API service without removing the `/a
 ## Environment variables
 
 Set these on the single Vercel project for the appropriate Production, Preview, and Development environments. Services share the project's variables.
+
+Do not define `NODE_ENV` in Vercel. Vercel and Next.js select the correct value for each build. If `NODE_ENV=development` is present in the Vercel project's environment variables, delete that variable from every environment scope (Production, Preview, and Development), then redeploy. `NODE_ENV=development` belongs only in the local `.env.local` file used by development and seed scripts.
 
 - `MONGODB_URI`: MongoDB connection string for this environment.
 - `AUTH_ENCRYPTION_KEY`: deployment-specific 32-byte key encoded as 64 hexadecimal characters.

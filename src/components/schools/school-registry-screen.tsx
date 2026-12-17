@@ -9,7 +9,7 @@ import {
   SchoolRegistryPageSchema,
   type GeographyArea,
   type SchoolRegistryRecord,
-} from "../../shared/contracts/index.js";
+} from "../../shared/contracts/index";
 
 type Banner = { kind: "auth" | "error"; message: string } | null;
 type ListView = "all" | "review";

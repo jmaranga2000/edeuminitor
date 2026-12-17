@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { SchoolApprovalStatusSchema, SchoolInstructionModeSchema, SchoolOperationalStatusSchema, SchoolOwnershipSchema } from "./school.js";
+import { SchoolApprovalStatusSchema, SchoolInstructionModeSchema, SchoolOperationalStatusSchema, SchoolOwnershipSchema } from "./school";
 
 export const SchoolRegistryRecordSchema = z.object({
   id: z.string().uuid(),
