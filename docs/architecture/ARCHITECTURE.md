@@ -4,13 +4,13 @@
 
 EduMonitor is a modular monolith. A single NestJS API process hosts government authentication, integrations, school registry, geography, attendance, enrollment, staff, and finance. The Next.js government portal is its web client and remains a separate frontend deployment. Domain modules share one application lifecycle and call each other through injected services rather than HTTP proxy requests.
 
-The existing apps/api-gateway package is the monolith host and preserves the versioned API routes. Its module registers domain controllers and services directly; proxy controllers are not part of the running application.
+The API monolith lives in `src/api/` and preserves the versioned API routes. Its module registers domain controllers and services directly; proxy controllers are not part of the running application.
 
 ## Runtime topology
 
 - **Government portal:** Next.js UI in `src/app/`, deployed as the web client.
-- **Monolith API:** one NestJS application in apps/api-gateway/, listening on the existing API port and v1 prefix.
-- **Domain modules:** controllers and services in the attendance, enrollment, staff, finance, integration, school-registry, and geospatial source folders are composed directly into the monolith. Those folders are source modules, not separate runtime applications.
+- **Monolith API:** one NestJS application in `src/api/`, listening on the existing API port and v1 prefix.
+- **Domain modules:** controllers and services in `src/domains/attendance`, `enrollment`, `staff`, `finance`, `integration`, `school-registry`, and `geospatial` are composed directly into the monolith. They are source modules, not separate runtime applications.
 - **Background event processing:** the event-ingestion consumer and MongoDB outbox publisher can run in the API process when EDUMONITOR_BACKGROUND_WORKERS=true; RabbitMQ remains a durable broker.
 - **Shared infrastructure:** MongoDB, Redis, and RabbitMQ. There is no Keycloak or external OIDC dependency.
 

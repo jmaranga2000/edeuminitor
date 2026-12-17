@@ -24,9 +24,7 @@ function findProjectRoot(startDirectory: string): string {
 
 const projectRoot = findProjectRoot(process.cwd());
 
-// Load local overrides first, then fill remaining values from .env.
-// Existing PowerShell/CI environment variables take precedence over both files.
-for (const fileName of [".env.local", ".env"]) {
-  const filePath = resolve(projectRoot, fileName);
-  if (existsSync(filePath)) process.loadEnvFile(filePath);
-}
+// Load the single root development env file. Existing PowerShell/CI environment
+// variables take precedence over values in .env.local.
+const localEnvPath = resolve(projectRoot, ".env.local");
+if (existsSync(localEnvPath)) process.loadEnvFile(localEnvPath);

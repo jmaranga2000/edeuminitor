@@ -4,7 +4,7 @@ Government portal access uses EduMonitor-managed accounts, opaque Redis sessions
 
 ## User provisioning
 
-There is no public registration endpoint. For local development, copy .env.example to .env with NODE_ENV=development and SEED_LOGIN_ACCOUNTS=true, then run:
+There is no public registration endpoint. For local development, copy `.env.example` to `.env.local` with `NODE_ENV=development` and `SEED_LOGIN_ACCOUNTS=true`, then run:
 
 ~~~sh
 npm run db:seed

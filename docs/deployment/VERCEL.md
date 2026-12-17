@@ -13,10 +13,10 @@ All application code is under the same root `src/` folder. Both Vercel services 
 
 1. Use the current portal Vercel project as the unified project so its existing domain stays attached. A fresh project is optional if you want to verify the migration before switching the domain.
 2. Set the project's Root Directory to the repository root (`.`). Both service roots are already declared as `.` in `vercel.json`.
-3. Let the root `vercel.json` control builds and routing. Remove dashboard overrides that force a single framework, build command, output directory, or a nested Root Directory.
-4. Enable Vercel Services for the project if Vercel prompts for Beta access. Use a recent Vercel CLI (48.4.0 or later) for local `vercel dev`.
+3. Set the Framework Preset to **Services** and let the root `vercel.json` control service builds and routing. Vercel requires both the Services preset and the `services` configuration block.
+4. Enable Vercel Services for the project if the dashboard prompts for access. Use the current Vercel CLI for local `vercel dev`.
 5. Keep the portal's production domain attached to this project. Configure that exact origin below.
-6. Copy the API project's required environment variables into this project, redeploy, and verify sign-in. Retire the separate API Gateway project after the combined deployment works.
+6. Set the API's required environment variables on this project, redeploy, and verify sign-in. Retire the separate API Gateway project after the combined deployment works.
 
 Vercel Services routes `/api/v1/...` to the API service without removing the `/api` prefix. The gateway therefore serves `/api/v1/...` on Vercel and retains `/v1/...` for local development. Browser API requests stay same-origin. The portal uses a private service binding for its server-side session check.
 
@@ -34,7 +34,7 @@ Set these on the single Vercel project for the appropriate Production, Preview, 
 - `REDIS_URL`: optional. Redis is not required for authentication or API startup.
 - `EDUMONITOR_BACKGROUND_WORKERS=false`: keep long-running RabbitMQ consumers disabled in Vercel Functions.
 
-The portal's server-side session check uses the private `EDUMONITOR_API_URL` service binding generated from `vercel.json`. Remove `API_GATEWAY_URL` from the unified project; it is only needed by the old split deployment.
+The portal's server-side session check uses the `EDUMONITOR_API_URL` service binding generated from `vercel.json`. Do not set `EDUMONITOR_API_URL` manually; the service binding supplies it. The old `API_GATEWAY_URL` setting is not used by this deployment.
 
 For authenticated Preview deployments, set `GOVERNMENT_PORTAL_ORIGIN` to the exact preview origin being tested. The strict origin check rejects a mismatch.
 

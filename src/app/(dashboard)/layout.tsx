@@ -14,7 +14,8 @@ export default async function DashboardLayout({ children }: Readonly<{ children:
   const session = cookieStore.get("edumonitor_session")?.value;
   if (!session) redirect("/login");
   const apiServiceUrl = process.env.EDUMONITOR_API_URL;
-  const gateway = apiServiceUrl ?? (process.env.API_GATEWAY_URL ?? "http://localhost:4000").replace(/\/$/, "");
+  if (process.env.VERCEL && !apiServiceUrl) redirect("/login?error=identity_unavailable");
+  const gateway = apiServiceUrl ?? "http://localhost:4000";
   const sessionPath = apiServiceUrl ? "/api/v1/auth/session" : "/v1/auth/session";
   let identity: SessionResponse | null = null;
   try {

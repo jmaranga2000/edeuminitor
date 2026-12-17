@@ -1,7 +1,6 @@
 import type { NextConfig } from "next";
 
-const configuredGateway = process.env.API_GATEWAY_URL?.trim();
-const gateway = (configuredGateway ?? "http://localhost:4000").replace(/\/$/, "");
+const localGateway = "http://localhost:4000";
 
 const nextConfig: NextConfig = {
   webpack(config) {
@@ -12,13 +11,13 @@ const nextConfig: NextConfig = {
     return config;
   },
   async rewrites() {
-    // Local Next.js development proxies through to the API process. In the
-    // Vercel Services deployment, root vercel.json routes /api/* directly to
-    // the API service before requests reach Next.js.
+    // Vercel Services owns production /api routing. Keep the localhost proxy
+    // local so a missing service route never becomes an external private-IP rewrite.
+    if (process.env.VERCEL) return [];
     return [
       {
         source: "/api/v1/:path*",
-        destination: gateway + "/v1/:path*",
+        destination: localGateway + "/v1/:path*",
       },
     ];
   },
