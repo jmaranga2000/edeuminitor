@@ -17,10 +17,10 @@ function errorMessage(body: unknown, status: number): string {
     }
   }
   if (status >= 500) {
-    return "The sign-in service returned an error (HTTP " + status + "). Check the API service logs and MongoDB connection.";
+    return "The sign-in service returned an error (HTTP " + status + "). Check the API function logs and MongoDB connection.";
   }
   if (status === 404) {
-    return "The sign-in API route was not found. Check the Vercel Services routing and deploy from the repository root.";
+    return "The sign-in API route was not found. Check the Next.js API route and deploy from the repository root.";
   }
   return "Sign-in could not be completed. Check your details and try again.";
 }

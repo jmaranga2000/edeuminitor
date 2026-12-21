@@ -4,8 +4,8 @@ const localGateway = "http://localhost:4000";
 
 const nextConfig: NextConfig = {
   async rewrites() {
-    // Vercel Services owns production /api routing. Keep the localhost proxy
-    // local so a missing service route never becomes an external private-IP rewrite.
+    // Production serves /api/v1 through the Next.js API catch-all; local development
+    // keeps the independently running Nest gateway.
     if (process.env.VERCEL) return [];
     return [
       {

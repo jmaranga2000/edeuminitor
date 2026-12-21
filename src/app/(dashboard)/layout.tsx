@@ -13,10 +13,10 @@ export default async function DashboardLayout({ children }: Readonly<{ children:
   const cookieStore = await cookies();
   const session = cookieStore.get("edumonitor_session")?.value;
   if (!session) redirect("/login");
-  const apiServiceUrl = process.env.EDUMONITOR_API_URL;
-  if (process.env.VERCEL && !apiServiceUrl) redirect("/login?error=identity_unavailable");
-  const gateway = apiServiceUrl ?? "http://localhost:4000";
-  const sessionPath = apiServiceUrl ? "/api/v1/auth/session" : "/v1/auth/session";
+  const isVercel = Boolean(process.env.VERCEL);
+  const gateway = isVercel ? process.env.GOVERNMENT_PORTAL_ORIGIN : "http://localhost:4000";
+  if (!gateway) redirect("/login?error=identity_unavailable");
+  const sessionPath = isVercel ? "/api/v1/auth/session" : "/v1/auth/session";
   let identity: SessionResponse | null = null;
   try {
     const response = await fetch(new URL(sessionPath, gateway), {
