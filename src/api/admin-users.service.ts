@@ -1,8 +1,8 @@
 import { isIP } from "node:net";
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import { CreateGovernmentUserSchema, UpdateGovernmentUserAccessSchema } from "../shared/contracts/index.js";
-import type { GovernmentPrincipal, GeographyScope } from "../shared/auth/index.js";
-import { generateTemporaryPassword, hashPassword } from "./auth/password.js";
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from "../shared/http/errors";
+import { CreateGovernmentUserSchema, UpdateGovernmentUserAccessSchema } from "../shared/contracts/index";
+import type { GovernmentPrincipal, GeographyScope } from "../shared/auth/index";
+import { generateTemporaryPassword, hashPassword } from "./auth/password";
 import {
   AuditLogModel,
   CountyModel,
@@ -12,7 +12,7 @@ import {
   SubCountyModel,
   WardModel,
   withMongoTransaction,
-} from "../shared/database/index.js";
+} from "../shared/database/index";
 
 type Meta = { sourceIp: string; userAgent: string };
 
@@ -37,7 +37,6 @@ function requiredStringArray(value: unknown, fieldName: string): string[] {
   return strings;
 }
 
-@Injectable()
 export class AdminUsersService {
   async create(value: unknown, actor: GovernmentPrincipal, meta: Meta) {
     const parsed = CreateGovernmentUserSchema.safeParse(value);

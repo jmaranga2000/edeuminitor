@@ -21,8 +21,6 @@
     "allowImportingTsExtensions": true,
     "noEmit": true,
     "incremental": true,
-    "experimentalDecorators": true,
-    "emitDecoratorMetadata": true,
     "baseUrl": ".",
     "paths": {
       "@/*": [

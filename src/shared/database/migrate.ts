@@ -1,5 +1,5 @@
-import "../../scripts/load-env.js";
-import { closeMongo, connectMongo, ensureMongoIndexes } from "./index.js";
+import "../../scripts/load-env";
+import { closeMongo, connectMongo, ensureMongoIndexes } from "./index";
 
 async function migrateMongo(): Promise<void> {
   await connectMongo("edumonitor-index-migration");

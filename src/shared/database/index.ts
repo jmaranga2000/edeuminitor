@@ -1,4 +1,5 @@
-export { connectMongo, closeMongo, withMongoTransaction, serializeMongoValue } from "./mongo.js";
+export { connectMongo, closeMongo, withMongoTransaction, serializeMongoValue } from "./mongo";
+export { initializeMongo } from "./initialize";
 export {
   CountyModel,
   GeographyImportModel,
@@ -22,7 +23,6 @@ export {
   GovernmentSessionModel,
   PendingMfaEnrollmentModel,
   AuthRateLimitModel,
-  InternalJtiModel,
   GovernmentRoleModel,
   SchoolIntegrationModel,
   IntegrationCredentialRotationModel,
@@ -34,11 +34,11 @@ export {
   EventOutboxModel,
   IngestionReceiptModel,
   AuditLogModel,
-} from "./models.js";
-export { ensureMongoIndexes } from "./mongo-indexes.js";
-export { consumeMongoRateLimit, consumeMongoInternalJti } from "./auth-state.js";
-export { geographyScopeMongoFilter } from "./geography-scope.js";
-export { enqueueMongoOutboxEvent, type MongoOutboxEventInput } from "./outbox.js";
+} from "./models";
+export { ensureMongoIndexes } from "./mongo-indexes";
+export { consumeMongoRateLimit } from "./auth-state";
+export { geographyScopeMongoFilter } from "./geography-scope";
+export { enqueueMongoOutboxEvent, type MongoOutboxEventInput } from "./outbox";
 
-export { withIngestionReceipt, checksumIngestionPayload, IdempotencyConflictError, IntegrationInactiveError, IngestionDuplicateKeyError, type IngestionReceiptResult, type IngestionSchoolContext, type MachineIntegrationClaims } from "./ingestion.js";
-export { resolveActiveIntegrationSchool } from "./integration-context.js";
+export { withIngestionReceipt, checksumIngestionPayload, IdempotencyConflictError, IntegrationInactiveError, IngestionDuplicateKeyError, type IngestionReceiptResult, type IngestionSchoolContext, type MachineIntegrationClaims } from "./ingestion";
+export { resolveActiveIntegrationSchool } from "./integration-context";

@@ -1,4 +1,4 @@
-import "./load-env.js";
+import "./load-env";
 import {
   AuditLogModel,
   IntegrationCredentialRotationModel,
@@ -11,7 +11,7 @@ import {
   connectMongo,
   createDatabasePool,
   ensureMongoIndexes,
-} from "../shared/database/index.js";
+} from "../shared/database/index";
 
 const BATCH_SIZE = 500;
 type DbRow = Record<string, unknown>;

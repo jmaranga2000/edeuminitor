@@ -1,4 +1,4 @@
-import { CountyModel, SchoolModel, SubCountyModel, WardModel } from "./models.js";
+import { CountyModel, SchoolModel, SubCountyModel, WardModel } from "./models";
 
 type GeographyEntity = "COUNTY" | "SUB_COUNTY" | "WARD";
 type GeographyScope =

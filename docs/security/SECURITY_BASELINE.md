@@ -1,6 +1,6 @@
 # Security Baseline
 
-- Use EduMonitor-managed password accounts, opaque Redis sessions, and scoped RBAC for government users; school integrations use separate OAuth client credentials.
+- Use EduMonitor-managed password accounts, opaque MongoDB-backed sessions, and scoped RBAC for government users; school integrations use separate OAuth client credentials.
 - Apply permissions and geographic scopes on every backend query. UI visibility is not authorization.
 - Require MFA for privileged administrator roles and invalidate sessions after access or password changes.
 - Hash passwords and machine secrets for verification; encrypt recoverable TOTP and webhook secrets with environment-managed keys. Never commit or log secrets.

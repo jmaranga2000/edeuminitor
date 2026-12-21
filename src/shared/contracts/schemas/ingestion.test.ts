@@ -6,7 +6,7 @@ import {
   FeeStructureIngestionSchema,
   FinanceTransactionIngestionSchema,
   StaffIngestionSchema,
-} from "./ingestion.js";
+} from "./ingestion";
 
 test("attendance accepts bounded aggregate counts and rejects inconsistent totals", () => {
   const valid = { idempotencyKey: "attendance-2026-04-01-grade-1", academicYearId: "year-2026", attendanceDate: "2026-04-01", gradeCode: "G1", enrolledCount: 40, presentCount: 35, absentCount: 5, lateCount: 2 };

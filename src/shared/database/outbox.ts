@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type mongoose from "mongoose";
 import { EventEnvelopeSchema } from "../contracts/index.ts";
-import { EventOutboxModel } from "./models.js";
+import { EventOutboxModel } from "./models";
 
 export type MongoOutboxEventInput = {
   aggregateType: string;

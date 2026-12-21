@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { IntegrationDashboardSchema, IntegrationSchoolSearchQuerySchema } from "./integration.js";
+import { IntegrationDashboardSchema, IntegrationSchoolSearchQuerySchema } from "./integration";
 
 const dashboardItem = {
   id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",

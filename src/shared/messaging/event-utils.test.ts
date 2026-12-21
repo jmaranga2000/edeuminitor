@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { canonicalJson, eventEnvelopeChecksum, outboxRetryDelaySeconds } from "./event-utils.js";
+import { canonicalJson, eventEnvelopeChecksum, outboxRetryDelaySeconds } from "./event-utils";
 import type { EventEnvelope } from "../contracts/index.ts";
 
 const envelope: EventEnvelope = {

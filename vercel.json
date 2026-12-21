@@ -1,0 +1,26 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "src/app/api/v1/[[...path]]/route.ts": {
+      "maxDuration": 60
+    },
+    "src/app/api/jobs/events/route.ts": {
+      "maxDuration": 60,
+      "experimentalTriggers": [
+        { "type": "queue/v2beta", "topic": "edumonitor-events" }
+      ]
+    },
+    "src/app/api/jobs/outbox/route.ts": {
+      "maxDuration": 60,
+      "experimentalTriggers": [
+        { "type": "queue/v2beta", "topic": "edumonitor-outbox" }
+      ]
+    }
+  },
+  "schedules": {
+    "edumonitor-outbox-recovery": {
+      "schedule": "*/15 * * * *",
+      "topic": "edumonitor-outbox"
+    }
+  }
+}

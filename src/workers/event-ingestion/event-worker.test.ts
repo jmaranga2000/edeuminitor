@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { retryCount } from "./event-worker.js";
+import { retryCount } from "./event-worker";
 
 test("first delivery starts with no retries", () => {
   assert.equal(retryCount(undefined), 0);

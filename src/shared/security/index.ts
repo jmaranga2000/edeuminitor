@@ -1,2 +1,2 @@
-export { decryptWebhookSecret, encryptWebhookSecret, signWebhookPayload, verifyWebhookPayload } from "./webhook-crypto.js";
+export { decryptWebhookSecret, encryptWebhookSecret, signWebhookPayload, verifyWebhookPayload } from "./webhook-crypto";
 

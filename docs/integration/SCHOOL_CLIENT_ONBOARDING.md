@@ -1,6 +1,6 @@
 # School integration client lifecycle
 
-The API gateway exposes the OAuth token endpoint at POST /api/v1/auth/token and integration administration under /api/v1/admin/integrations.
+The Next.js API exposes the OAuth token endpoint at POST /api/v1/auth/token and integration administration under /api/v1/admin/integrations.
 
 Integration administrators can perform the same scoped lifecycle from the government portal at `/integrations`; the dashboard never displays stored hashes or re-displays an issued secret.
 
@@ -21,7 +21,7 @@ Rotation replaces the only valid client secret and returns the new secret once. 
 
 POST a callback URL and subscribed event names. The URL must be an HTTPS hostname on port 443 and cannot include userinfo, query, or fragment. The endpoint must accept GET with the edumonitor_challenge query parameter and return the challenge value as the exact plain-text body. The verifier pins the resolved public IP and rejects redirects and non-public DNS answers.
 
-Once a callback is active, keep its returned secret in a secret manager. Verify delivery HMAC signatures against the raw request body and signed event ID, and reject timestamps outside the allowed five-minute window. Use the Redis event ID replay helper before applying a delivery.
+Once a callback is active, keep its returned secret in a secret manager. Verify delivery HMAC signatures against the raw request body and signed event ID, and reject timestamps outside the allowed five-minute window. Use the MongoDB-backed event ID replay protection before applying a delivery.
 
 ## Current boundary
 

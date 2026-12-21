@@ -1,4 +1,4 @@
-import { ConflictException, ForbiddenException, Injectable } from "@nestjs/common";
+import { ConflictException, ForbiddenException } from "../../shared/http/errors";
 import { randomUUID } from "node:crypto";
 import {
   MonitoringCorrectionModel,
@@ -9,10 +9,10 @@ import {
   serializeMongoValue,
   withIngestionReceipt,
   type MachineIntegrationClaims,
-} from "../../shared/database/index.js";
-import { schoolScopeFilter, type GovernmentPrincipal } from "../../shared/auth/index.js";
-import type { AttendanceIngestion, MonitoringListQuery, StaffAttendanceIngestion } from "../../shared/contracts/index.js";
-import { IdempotencyConflictError, IntegrationInactiveError, IngestionDuplicateKeyError } from "../../shared/database/index.js";
+} from "../../shared/database/index";
+import { schoolScopeFilter, type GovernmentPrincipal } from "../../shared/auth/index";
+import type { AttendanceIngestion, MonitoringListQuery, StaffAttendanceIngestion } from "../../shared/contracts/index";
+import { IdempotencyConflictError, IntegrationInactiveError, IngestionDuplicateKeyError } from "../../shared/database/index";
 
 function filter(query: MonitoringListQuery, actor: GovernmentPrincipal, dateField: string) {
   const criteria: Record<string, unknown> = { ...schoolScopeFilter(actor.geographyScopes) };
@@ -33,7 +33,6 @@ function conflict(error: unknown): never {
   throw error;
 }
 
-@Injectable()
 export class AttendanceService {
   async listStudentAttendance(query: MonitoringListQuery, actor: GovernmentPrincipal) {
     const criteria = filter(query, actor, "attendanceDate");

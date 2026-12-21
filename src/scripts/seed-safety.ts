@@ -1,4 +1,4 @@
-import "./load-env.js";
+import "./load-env";
 
 export function assertDevelopmentSeedTarget(): void {
   if (process.env.SEED_LOGIN_ACCOUNTS?.trim().toLowerCase() !== "true") {

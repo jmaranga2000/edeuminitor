@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { AuthRateLimitModel, InternalJtiModel } from "./models.js";
+import { AuthRateLimitModel } from "./models";
 
 function duplicateKey(error: unknown): boolean {
   return typeof error === "object" && error !== null && "code" in error &&
@@ -33,17 +33,5 @@ export async function consumeMongoRateLimit(key: string, limit: number, windowSe
     const count = row && typeof row.count === "number" ? row.count : Number.NaN;
     if (!Number.isSafeInteger(count) || count < 1) throw new Error("Rate limit counter could not be read.");
     return count;
-  }
-}
-
-export async function consumeMongoInternalJti(audience: string, jti: string, ttlSeconds = 30): Promise<boolean> {
-  if (!audience || !jti || !Number.isSafeInteger(ttlSeconds) || ttlSeconds < 1 || ttlSeconds > 300) return false;
-  const id = createHash("sha256").update(audience + ":" + jti).digest("hex");
-  try {
-    await InternalJtiModel.create({ _id: id, expiresAt: new Date(Date.now() + ttlSeconds * 1000) });
-    return true;
-  } catch (error) {
-    if (duplicateKey(error)) return false;
-    throw error;
   }
 }

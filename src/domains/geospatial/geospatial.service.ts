@@ -1,14 +1,14 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
-import type { GovernmentPrincipal } from "../../shared/auth/index.js";
-import { schoolRecordScopeFilter } from "../../shared/auth/index.js";
+import { NotFoundException } from "../../shared/http/errors";
+import type { GovernmentPrincipal } from "../../shared/auth/index";
+import { schoolRecordScopeFilter } from "../../shared/auth/index";
 import {
   CountyModel,
   SchoolModel,
   SubCountyModel,
   WardModel,
   geographyScopeMongoFilter,
-} from "../../shared/database/index.js";
-import type { GeoSchoolQuery } from "../../shared/contracts/index.js";
+} from "../../shared/database/index";
+import type { GeoSchoolQuery } from "../../shared/contracts/index";
 
 type DbRecord = Record<string, unknown>;
 type CountyRow = { id: string; code: string; name: string; geometry: unknown };
@@ -33,7 +33,6 @@ function combine(filters: Record<string, unknown>[]): Record<string, unknown> {
   return filters.length === 1 ? filters[0]! : { $and: filters };
 }
 
-@Injectable()
 export class GeospatialService {
   async counties(actor: GovernmentPrincipal): Promise<CountyRow[]> {
     const scope = await geographyScopeMongoFilter("COUNTY", actor.geographyScopes);

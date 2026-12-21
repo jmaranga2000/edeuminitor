@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CreateSchoolSchema, UpdateSchoolSchema } from "./school.js";
-import { GeoSchoolQuerySchema } from "./geography.js";
+import { CreateSchoolSchema, UpdateSchoolSchema } from "./school";
+import { GeoSchoolQuerySchema } from "./geography";
 
 const ids = {
   countyId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",

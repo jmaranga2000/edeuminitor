@@ -1,9 +1,9 @@
 # Messaging package
 
-The package declares EduMonitor's durable topic exchanges and the event-ingestion, retry, and dead-letter queues. It also provides versioned envelope validation, canonical checksums, and transactional outbox insertion. Broker credentials come only from environment variables or a secret manager.
+The package provides versioned event envelope validation, canonical checksums, and transactional MongoDB outbox insertion. Vercel Queues handles delivery and retries for the Next.js deployment.
 
-The event-ingestion worker stores accepted envelopes in the durable inbox before acknowledging them. Duplicate deliveries with the same source and idempotency key are ignored only when their checksums match; conflicting reuses go to the dead-letter queue. Transient database failures are republished to the retry queue with bounded retries.
+The event-ingestion consumer stores accepted envelopes in the MongoDB inbox before acknowledging them. Duplicate deliveries with the same source and idempotency key are ignored only when their checksums match; conflicting reuses are sent to the dead-letter topic. Transient database failures are retried with bounded backoff.
 
-Services should call `enqueueOutboxEvent` with the same PostgreSQL transaction client used for their domain write. The worker claims due outbox rows with leases, publishes with RabbitMQ confirms, and retries failed sends with capped exponential backoff. Delivery is at-least-once: consumers must remain idempotent, including around a broker confirmation followed by a database update failure.
+Services call `enqueueMongoOutboxEvent` with the same MongoDB transaction used for their domain write. The publisher claims due outbox rows with expiring leases and stable queue idempotency keys. Delivery is at-least-once: consumers must remain idempotent, including when a queue publish succeeds but updating the outbox row fails.
 
-Run the complete unit suite with `npm test` from the repository root. Live broker and database recovery checks require the local infrastructure.
+Queue consumers run as private Vercel Functions and are triggered by Vercel Queues. Local queue-trigger testing requires a linked Vercel project and `vercel dev`; ordinary Next.js development does not emulate queue triggers.

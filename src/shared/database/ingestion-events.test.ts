@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { EventEnvelopeSchema } from "../contracts/index.ts";
-import { buildIngestionOutboxEvent } from "./ingestion-events.js";
+import { buildIngestionOutboxEvent } from "./ingestion-events";
 
 const claims = {
   integrationId: "d7df305e-19fc-4fbb-891c-00b0b8ac253c",

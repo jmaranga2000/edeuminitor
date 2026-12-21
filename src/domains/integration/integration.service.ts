@@ -4,10 +4,9 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
-  Injectable,
   NotFoundException,
   UnauthorizedException,
-} from "@nestjs/common";
+} from "../../shared/http/errors";
 import { importPKCS8, SignJWT } from "jose";
 import {
   AuditLogModel,
@@ -19,20 +18,20 @@ import {
   WebhookEndpointModel,
   withMongoTransaction,
   consumeMongoRateLimit,
-} from "../../shared/database/index.js";
+} from "../../shared/database/index";
 import {
   GovernmentPrincipalSchema,
   schoolRecordScopeFilter,
   type GovernmentPrincipal,
-} from "../../shared/auth/index.js";
+} from "../../shared/auth/index";
 import {
   CreateIntegrationSchema,
   CreateWebhookSchema,
   IntegrationSchoolSearchQuerySchema,
   type CreateWebhookInput,
-} from "../../shared/contracts/index.js";
-import { encryptWebhookSecret } from "../../shared/security/index.js";
-import { requestPinnedChallenge, publicHttpsEndpoint } from "./callback-security.js";
+} from "../../shared/contracts/index";
+import { encryptWebhookSecret } from "../../shared/security/index";
+import { requestPinnedChallenge, publicHttpsEndpoint } from "./callback-security";
 
 type RequestMetadata = { sourceIp: string; userAgent: string };
 type SchoolRow = {
@@ -131,7 +130,6 @@ function ensurePrincipal(value: unknown): GovernmentPrincipal {
   return parsed.data;
 }
 
-@Injectable()
 export class IntegrationService {
   constructor() {}
 

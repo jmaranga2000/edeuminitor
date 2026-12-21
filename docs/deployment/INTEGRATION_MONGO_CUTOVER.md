@@ -1,5 +1,7 @@
 # Integration storage cutover
 
+> **Legacy procedure:** This document describes the former PostgreSQL/Redis/RabbitMQ integration deployment and is not part of the current Next.js/MongoDB runtime setup. Do not follow its cutover steps for a new deployment. Review and retire this migration procedure separately before executing any database migration.
+
 The integration administration service stores OAuth clients, callback state, sync health, credential-rotation history, and its audit events in MongoDB. The school registry remains owned by PostgreSQL, and the integration service reads current school approval and geographic scope from that registry. Before cutover, copy existing integration-owned data to MongoDB.
 
 ## Preconditions

@@ -646,13 +646,6 @@ const AuthRateLimitSchema: Schema = new Schema({
 AuthRateLimitSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 export const AuthRateLimitModel = model("AuthRateLimit", AuthRateLimitSchema);
 
-const InternalJtiSchema: Schema = new Schema({
-  _id: { type: String, required: true },
-  expiresAt: { type: Date, required: true },
-}, { versionKey: false });
-InternalJtiSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
-export const InternalJtiModel = model("InternalJti", InternalJtiSchema);
-
 const AuditSchema: Schema = new Schema({
   _id: { type: String, default: uuid },
   actorUserId: { type: String, default: null },

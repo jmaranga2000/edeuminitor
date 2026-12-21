@@ -1,3 +1,3 @@
 # Authentication package
 
-Contains the government principal schema, RBAC permission guard, geographic scope helpers, machine-token validation, and signed internal principal propagation. Human user sign-in is implemented by the API monolith with local password accounts and Redis-backed sessions.
+Contains the government principal schema, geographic scope helpers, and machine-token validation. Next.js API routes enforce RBAC, MFA, CSRF, and origin rules using local password accounts and MongoDB-backed sessions.

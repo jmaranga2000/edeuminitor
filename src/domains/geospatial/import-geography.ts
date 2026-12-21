@@ -13,9 +13,9 @@ import {
   connectMongo,
   ensureMongoIndexes,
   withMongoTransaction,
-} from "../../shared/database/index.js";
-import { validateCompleteGeography } from "../../shared/geo/index.js";
-import { GeoJsonFeatureCollectionSchema, GeographyDatasetManifestSchema } from "../../shared/contracts/index.js";
+} from "../../shared/database/index";
+import { validateCompleteGeography } from "../../shared/geo/index";
+import { GeoJsonFeatureCollectionSchema, GeographyDatasetManifestSchema } from "../../shared/contracts/index";
 
 type JsonRecord = Record<string, unknown>;
 type GeographyFeature = { properties: JsonRecord; geometry: unknown };

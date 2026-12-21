@@ -1,8 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import type mongoose from "mongoose";
-import { EventOutboxModel, IngestionReceiptModel, SchoolIntegrationModel, SyncLogModel } from "./models.js";
-import { buildIngestionOutboxEvent } from "./ingestion-events.js";
-import { withMongoTransaction } from "./mongo.js";
+import { EventOutboxModel, IngestionReceiptModel, SchoolIntegrationModel, SyncLogModel } from "./models";
+import { buildIngestionOutboxEvent } from "./ingestion-events";
+import { withMongoTransaction } from "./mongo";
 
 export type IngestionSchoolContext = {
   integrationId: string;

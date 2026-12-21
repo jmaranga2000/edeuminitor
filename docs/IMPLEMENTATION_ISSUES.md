@@ -31,7 +31,7 @@ These are code gaps in the current source tree, separate from the external appro
 6. Review existing records and legacy migration artifacts before the MongoDB-only production cutover. The current application runtime no longer uses PostgreSQL.
 7. Production-readiness work in Phase 8: live Docker/infrastructure validation, staging, load/security/restore tests, observability deployment, and approved cloud provisioning.
 
-The EduMonitor-side MongoDB transactional outbox and RabbitMQ publisher for accepted push requests are implemented. Live MongoDB/RabbitMQ delivery has not been exercised in this environment, so this is source-complete rather than runtime-verified.
+The Next.js migration replaces the former RabbitMQ publisher with Vercel Queues and a scheduled MongoDB outbox recovery handler. Live MongoDB/Vercel Queue delivery has not been exercised in this environment, so this is source-complete rather than runtime-verified.
 
 ## Phase 2 runtime and identity dependencies
 

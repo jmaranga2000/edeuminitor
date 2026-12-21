@@ -1,8 +1,8 @@
-import { ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import { EnrollmentSnapshotModel, IdempotencyConflictError, IntegrationInactiveError, IngestionDuplicateKeyError, checksumIngestionPayload, resolveActiveIntegrationSchool, serializeMongoValue, withIngestionReceipt } from "../../shared/database/index.js";
-import type { MachineIntegrationClaims } from "../../shared/database/index.js";
-import { schoolScopeFilter, type GovernmentPrincipal } from "../../shared/auth/index.js";
-import type { EnrollmentIngestion, MonitoringListQuery } from "../../shared/contracts/index.js";
+import { ConflictException, ForbiddenException, NotFoundException } from "../../shared/http/errors";
+import { EnrollmentSnapshotModel, IdempotencyConflictError, IntegrationInactiveError, IngestionDuplicateKeyError, checksumIngestionPayload, resolveActiveIntegrationSchool, serializeMongoValue, withIngestionReceipt } from "../../shared/database/index";
+import type { MachineIntegrationClaims } from "../../shared/database/index";
+import { schoolScopeFilter, type GovernmentPrincipal } from "../../shared/auth/index";
+import type { EnrollmentIngestion, MonitoringListQuery } from "../../shared/contracts/index";
 import { randomUUID } from "node:crypto";
 
 function filter(query: MonitoringListQuery, actor: GovernmentPrincipal) {
@@ -17,7 +17,6 @@ function filter(query: MonitoringListQuery, actor: GovernmentPrincipal) {
   return criteria;
 }
 
-@Injectable()
 export class EnrollmentService {
   async ingestSnapshot(input: EnrollmentIngestion, claims: MachineIntegrationClaims) {
     const school = await resolveActiveIntegrationSchool(claims, "enrollment.write");

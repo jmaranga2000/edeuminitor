@@ -1,4 +1,4 @@
-import { assertDevelopmentSeedTarget } from "../../scripts/seed-safety.js";
+import { assertDevelopmentSeedTarget } from "../../scripts/seed-safety";
 import {
   AuditLogModel,
   closeMongo,
@@ -6,8 +6,8 @@ import {
   ensureMongoIndexes,
   GovernmentRoleModel,
   GovernmentUserModel,
-} from "../../shared/database/index.js";
-import { generateTemporaryPassword, hashPassword } from "./password.js";
+} from "../../shared/database/index";
+import { generateTemporaryPassword, hashPassword } from "./password";
 
 type SeedAccount = {
   emailVariable: string;

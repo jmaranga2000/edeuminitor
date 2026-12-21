@@ -1,4 +1,4 @@
-import { ConflictException, ForbiddenException, Injectable } from "@nestjs/common";
+import { ConflictException, ForbiddenException } from "../../shared/http/errors";
 import { randomUUID } from "node:crypto";
 import type { Model } from "mongoose";
 import {
@@ -12,10 +12,10 @@ import {
   checksumIngestionPayload,
   resolveActiveIntegrationSchool,
   withIngestionReceipt,
-} from "../../shared/database/index.js";
-import { schoolScopeFilter, type GovernmentPrincipal } from "../../shared/auth/index.js";
-import type { FeeStructureIngestion, FinanceSummaryIngestion, FinanceTransactionIngestion, MonitoringListQuery } from "../../shared/contracts/index.js";
-import type { MachineIntegrationClaims } from "../../shared/database/index.js";
+} from "../../shared/database/index";
+import { schoolScopeFilter, type GovernmentPrincipal } from "../../shared/auth/index";
+import type { FeeStructureIngestion, FinanceSummaryIngestion, FinanceTransactionIngestion, MonitoringListQuery } from "../../shared/contracts/index";
+import type { MachineIntegrationClaims } from "../../shared/database/index";
 
 type TransactionType = "REFUND" | "REVERSAL";
 
@@ -64,7 +64,6 @@ async function paginated<T>(
   return { items: normalizeMongoValues(items), page: query.page, pageSize: query.pageSize, total };
 }
 
-@Injectable()
 export class FinanceService {
   async ingestFeeStructure(input: FeeStructureIngestion, claims: MachineIntegrationClaims) {
     const school = await resolveActiveIntegrationSchool(claims, "finance.write");

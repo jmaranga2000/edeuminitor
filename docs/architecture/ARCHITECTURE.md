@@ -2,53 +2,45 @@
 
 ## Decision
 
-EduMonitor is a modular monolith. A single NestJS API process hosts government authentication, integrations, school registry, geography, attendance, enrollment, staff, and finance. The Next.js government portal is its web client and remains a separate frontend deployment. Domain modules share one application lifecycle and call each other through injected services rather than HTTP proxy requests.
-
-The API monolith lives in `src/api/` and preserves the versioned API routes. Its module registers domain controllers and services directly; proxy controllers are not part of the running application.
+EduMonitor is a Next.js modular monolith. The App Router serves the government portal and the versioned `/api/v1/*` API in one Vercel project. API route handlers call domain services directly; there is no NestJS server or separately deployed domain API.
 
 ## Runtime topology
 
-- **Government portal:** Next.js UI in `src/app/`, deployed as the web client.
-- **Monolith API:** one NestJS application in `src/api/`, listening on the existing API port and v1 prefix.
-- **Domain modules:** controllers and services in `src/domains/attendance`, `enrollment`, `staff`, `finance`, `integration`, `school-registry`, and `geospatial` are composed directly into the monolith. They are source modules, not separate runtime applications.
-- **Background event processing:** the event-ingestion consumer and MongoDB outbox publisher can run in the API process when EDUMONITOR_BACKGROUND_WORKERS=true; RabbitMQ remains a durable broker.
-- **Shared infrastructure:** MongoDB, Redis, and RabbitMQ. There is no Keycloak or external OIDC dependency.
+- **Portal and API:** Next.js App Router in `src/app/`; API handlers are under `/api/v1/*`.
+- **Domain services:** school registry, geography, integrations, attendance, enrollment, staff, and finance in `src/domains/`.
+- **Background events:** MongoDB transactional outbox, Vercel Queues consumers, and a Vercel Schedule for outbox recovery. No persistent consumer runs in a Next.js function.
+- **Infrastructure:** MongoDB and Vercel-managed Queues/Schedules. Keycloak, Redis, RabbitMQ, and external OIDC are not runtime dependencies.
 
 ## Data ownership and storage
 
-All EduMonitor application records use MongoDB through Mongoose, including government users and roles, school registry, geography, integrations, monitoring, finance snapshots, audit logs, and event inbox/outbox records. MongoDB transactions protect multi-document registry reviews, integration ingestion receipts, audit writes, and outbox insertion.
+MongoDB through Mongoose stores government users and roles, sessions, rate limits, registry, geography, integrations, monitoring, finance snapshots, audit records, and event inbox/outbox data. MongoDB transactions protect registry reviews, ingestion receipts, audit writes, and outbox insertion.
 
 EduCBE remains independently deployed and owns operational school-management data. Approved school systems publish authorized facts to EduMonitor through versioned APIs/events or scheduled source adapters. EduMonitor never reads a school database directly.
 
 ## Request flow
 
-1. The government portal calls the monolith API using the existing v1 routes.
-2. The session middleware resolves the opaque browser session from Redis, reloads the current user, and attaches the RBAC principal and geographic scopes.
-3. The global permission guard checks the route permission, MFA state for privileged roles, and CSRF/origin values for unsafe requests.
-4. A route controller validates input and calls its domain service directly.
-5. The service applies scope/permission checks and reads or writes its repository.
-6. Accepted monitoring writes persist domain data, idempotency receipts, sync logs, integration health, and event outbox records in the same MongoDB transaction.
-7. When enabled, the in-process event runtime publishes outbox records with confirms and consumes durable events.
-
-School integration clients authenticate with OAuth 2.0 Client Credentials. Machine-token guards validate their scopes independently of government sessions. Internal service-to-service signed headers are not needed for in-process module calls.
+1. The portal and approved integration clients call the Next.js `/api/v1/*` routes.
+2. The API resolves opaque browser sessions from MongoDB and reloads the current RBAC principal.
+3. Route authorization enforces permissions, MFA state, and CSRF/origin checks; machine-token routes independently validate integration scopes and rate limits.
+4. Route handlers validate inputs and call domain services directly.
+5. Services apply scope checks and persist domain data, receipts, audit records, and outbox events within MongoDB transactions.
+6. Successful event-producing requests schedule a best-effort post-response outbox publish. Vercel Queues delivers envelopes at least once; consumers deduplicate into the MongoDB inbox.
+7. A Vercel Schedule periodically triggers outbox recovery if post-response publishing is interrupted. Failed or poison messages are sent to a dead-letter topic.
 
 ## Security
 
-Government users have local email/password accounts. Passwords are hashed with scrypt; the portal never stores credentials in browser storage. Opaque 256-bit session identifiers are stored in Redis, with a 30-minute idle timeout and an 8-hour absolute lifetime. Session-version checks invalidate all sessions after account access or password changes. SameSite cookies, exact-origin checks, CSRF tokens, per-IP/email login rate limits, audited access changes, and geographic RBAC scopes protect human routes. National and integration administrators must enroll a TOTP authenticator; its secret is encrypted with the configured AUTH_ENCRYPTION_KEY.
+Government users have local email/password accounts. Passwords use scrypt; the portal never stores credentials in browser storage. Opaque 256-bit session identifiers are stored in MongoDB, with a 30-minute idle timeout and an 8-hour absolute lifetime. Session-version checks invalidate sessions after account access or password changes. SameSite cookies, exact-origin checks, CSRF tokens, per-IP/email rate limits, audit records, and geographic RBAC scopes protect human routes. National and integration administrators must enroll TOTP; the secret is encrypted with `AUTH_ENCRYPTION_KEY`.
 
-Integration clients use separate short-lived OAuth tokens and scopes. Secrets are stored as verifiers or encrypted values backed by KMS in production; plaintext secrets are shown only at provisioning and never logged. Webhooks use signed payloads, bounded timestamps, replay protection, and a destination policy that prevents SSRF.
+Integration clients use separate short-lived OAuth tokens and scopes. Secrets are stored as verifiers or encrypted values backed by KMS in production; plaintext secrets are shown only at provisioning and never logged. Webhooks use signed payloads, bounded timestamps, and a destination policy that prevents SSRF and DNS rebinding.
 
-The monolith runs the government principal guard once at application scope and shares one Redis client and one Mongoose connection across modules. Production MongoDB must run as a replica set because transactional registry and ingestion writes depend on sessions.
+Production MongoDB must run as a replica set because transactional registry and ingestion writes depend on transactions.
 
 ## Reliability and operations
 
-Migrations run as controlled operator commands with checksums and an advisory lock, not automatically in every application startup. RabbitMQ uses durable exchanges/queues, publisher confirms, retries, inbox idempotency, and dead-letter handling. The event runtime is optional in local development; production deployments that accept event-producing writes must enable it and provide RABBITMQ_URL.
-
-Deploy and scale the API as one unit. Horizontal replicas share Redis, MongoDB, and RabbitMQ. The embedded worker may run on multiple replicas because MongoDB outbox leases and inbox idempotency provide coordination. A future need for independent worker scaling can be addressed without splitting the domain API back into services.
+Migrations run as controlled operator commands with checksums and an advisory lock, not automatically during every application startup. Vercel Queues currently provides at-least-once delivery with bounded message retention; consumers remain idempotent and dead-lettered events require operational review. The Schedule is a recovery path, not a persistent worker. Queue-triggered jobs require Vercel's managed runtime and are not emulated by plain `next dev`.
 
 ## Not part of this change
 
-- The Next.js portal remains a separately built web client.
 - Existing PostgreSQL migration files are historical artifacts and are not part of the EduMonitor runtime.
 - EduCBE remains an external source system.
 - Geography and school records remain empty until an approved official dataset is supplied.

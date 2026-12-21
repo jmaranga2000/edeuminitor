@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { GeoJsonFeatureCollection } from "../contracts/index.ts";
-import { validateCompleteGeography } from "./validate-dataset.js";
+import { validateCompleteGeography } from "./validate-dataset";
 
 function feature(code: string, name: string, countyCode?: string, subCountyCode?: string) {
   const properties = {

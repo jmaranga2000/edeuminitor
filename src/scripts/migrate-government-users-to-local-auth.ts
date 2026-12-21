@@ -1,5 +1,5 @@
-import "./load-env.js";
-import { closeMongo, connectMongo, ensureMongoIndexes, GovernmentUserModel } from "../shared/database/index.js";
+import "./load-env";
+import { closeMongo, connectMongo, ensureMongoIndexes, GovernmentUserModel } from "../shared/database/index";
 
 async function migrate(): Promise<void> {
   await connectMongo("edumonitor-local-auth-migration");

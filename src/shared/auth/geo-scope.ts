@@ -1,4 +1,4 @@
-import type { GeographyScope } from "./principal.js";
+import type { GeographyScope } from "./principal";
 
 export type GeographyEntity = "COUNTY" | "SUB_COUNTY" | "WARD";
 

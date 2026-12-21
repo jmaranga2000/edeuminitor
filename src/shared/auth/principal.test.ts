@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { canManageSchoolLocation, geographyScopePredicate } from "./geo-scope.js";
-import { GeographyScopeSchema } from "./principal.js";
+import { canManageSchoolLocation, geographyScopePredicate } from "./geo-scope";
+import { GeographyScopeSchema } from "./principal";
 
 const countyId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const subCountyId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";

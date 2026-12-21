@@ -17,7 +17,6 @@ import {
   GovernmentSessionModel,
   PendingMfaEnrollmentModel,
   AuthRateLimitModel,
-  InternalJtiModel,
   ReconciliationModel,
   MonitoringCorrectionModel,
   SchoolIntegrationModel,
@@ -33,7 +32,7 @@ import {
   WebhookEndpointModel,
   WebhookDeliveryAttemptModel,
   SyncLogModel,
-} from "./models.js";
+} from "./models";
 
 const models = [
   AcademicYearModel,
@@ -55,7 +54,6 @@ const models = [
   GovernmentSessionModel,
   PendingMfaEnrollmentModel,
   AuthRateLimitModel,
-  InternalJtiModel,
   ReconciliationModel,
   SchoolIntegrationModel,
   SchoolModel,

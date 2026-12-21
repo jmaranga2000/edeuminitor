@@ -1,5 +1,5 @@
-import { SchoolIntegrationModel } from "./models.js";
-import type { MachineIntegrationClaims, IngestionSchoolContext } from "./ingestion.js";
+import { SchoolIntegrationModel } from "./models";
+import type { MachineIntegrationClaims, IngestionSchoolContext } from "./ingestion";
 
 function stringValue(value: unknown): string | null { return typeof value === "string" && value.length > 0 ? value : null; }
 

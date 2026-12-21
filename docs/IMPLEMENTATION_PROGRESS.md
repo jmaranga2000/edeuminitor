@@ -2,17 +2,15 @@
 
 Updated: 2026-12-15
 
-## Architecture update — modular monolith
+## Current architecture — Next.js deployment
 
-- [x] Replace the planned independently deployed domain APIs with one NestJS runtime that directly hosts government authentication, registry, geography, integrations, attendance, enrollment, staff, and finance modules.
-- [x] Remove proxy controllers from the running API module; domain controllers now call their services in-process and retain the existing `v1` routes.
-- [x] Share one Redis client and one Mongoose connection across the API modules; use MongoDB for all EduMonitor application data.
-- [x] Add the event ingestion consumer and outbox publisher to the API lifecycle behind `EDUMONITOR_BACKGROUND_WORKERS=true`.
-- [x] Consolidate dependencies and TypeScript settings into one root package and one root configuration.
-- [x] Convert school registry, geography, and integration repositories to MongoDB/Mongoose; the approved geography dataset and existing-record migration remain pending.
-- [ ] Implement the other worker placeholders as in-process scheduled modules when their domain logic is ready.
+- [x] Replace the NestJS runtime with Next.js App Router API handlers under `/api/v1/*`; domain services are called directly.
+- [x] Remove NestJS, Express, Redis, and RabbitMQ runtime dependencies and standalone service entrypoints.
+- [x] Use MongoDB-backed auth/session state, rate limits, integration persistence, and transactional outbox.
+- [x] Move event delivery to Vercel Queues with a scheduled outbox recovery handler.
+- [ ] Validate the Next.js typecheck, unit suite, production build, and queue deployment configuration.
 
-The portal and API use the same root dependency installation and are routed through one Vercel project. The EduCBE source applications remain independent external systems.
+The portal, API, and private queue handlers deploy from one root Next.js Vercel project. Earlier phase entries below record prior architecture and are historical where they conflict with this current deployment design.
 
 ## Phase 1 — Project foundation
 
@@ -102,9 +100,9 @@ The portal and API use the same root dependency installation and are routed thro
 - [ ] Provision an approved staging environment and validate service-to-service, identity, messaging, and integration flows.
 - [ ] Complete data governance/DPIA approvals, pilot rollout, government acceptance, and production deployment.
 
-## Validation status
+## Historical validation status
 
-The monolith API, event worker, database package, and geospatial package TypeScript checks pass after the MongoDB-only conversion. A production build and live runtime were not run. No PostgreSQL application connection remains. The approved geography dataset and migration of existing records are still pending. MongoDB replica-set transactions, RabbitMQ delivery, full runtime, and end-to-end EduCBE validation require configured local infrastructure and the authorized sandbox.
+The validation notes below describe an earlier NestJS/MongoDB milestone and do not verify the Next.js migration.
 
 Protected registry endpoints deliberately fail closed until a verified principal is configured; the Phase 2 screens cannot read or change protected records without the identity provider and service configuration.
 
@@ -119,6 +117,6 @@ Protected registry endpoints deliberately fail closed until a verified principal
 
 ## Next milestone
 
-Next typecheck and build the MongoDB-only monolith, validate it with local MongoDB/Redis/RabbitMQ and a bootstrapped administrator, and package one API process. Then obtain approval for the EduCBE aggregate mapping and run the authorized sandbox flow. Implement the remaining source callbacks/pulls, finance reconciliation, OpenAPI docs, and data-backed government dashboards. Migrate existing records only after backups and an approved maintenance window.
+Run the Next.js typecheck, test suite, and production build. Configure a Node.js 22 Vercel project with the required Queue/Schedule Beta features and MongoDB replica set, then validate the API and event handlers in an authorized deployment. Continue the EduCBE integration, financial reconciliation, OpenAPI, and data-backed dashboard work only after the required owner approvals.
 
 File inventory: docs/PROJECT_FILE_MANIFEST.md.

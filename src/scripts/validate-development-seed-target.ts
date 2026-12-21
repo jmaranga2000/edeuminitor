@@ -1,4 +1,4 @@
-import { assertDevelopmentSeedTarget } from "./seed-safety.js";
+import { assertDevelopmentSeedTarget } from "./seed-safety";
 
 try {
   assertDevelopmentSeedTarget();

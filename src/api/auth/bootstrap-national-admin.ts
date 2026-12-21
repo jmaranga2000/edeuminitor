@@ -1,6 +1,6 @@
-import "../../scripts/load-env.js";
-import { closeMongo, connectMongo, ensureMongoIndexes, AuditLogModel, GovernmentRoleModel, GovernmentUserModel } from "../../shared/database/index.js";
-import { generateTemporaryPassword, hashPassword } from "./password.js";
+import "../../scripts/load-env";
+import { closeMongo, connectMongo, ensureMongoIndexes, AuditLogModel, GovernmentRoleModel, GovernmentUserModel } from "../../shared/database/index";
+import { generateTemporaryPassword, hashPassword } from "./password";
 
 async function bootstrap(): Promise<void> {
   const email = process.env.BOOTSTRAP_ADMIN_EMAIL?.trim().toLowerCase();

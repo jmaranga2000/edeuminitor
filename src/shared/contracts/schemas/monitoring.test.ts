@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MonitoringListQuerySchema } from "./monitoring.js";
+import { MonitoringListQuerySchema } from "./monitoring";
 
 test("monitoring list query applies bounded pagination defaults", () => {
   assert.deepEqual(MonitoringListQuerySchema.parse({}), { page: 1, pageSize: 25 });

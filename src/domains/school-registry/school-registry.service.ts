@@ -3,9 +3,8 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
-  Injectable,
   NotFoundException,
-} from "@nestjs/common";
+} from "../../shared/http/errors";
 import {
   AuditLogModel,
   CountyModel,
@@ -17,18 +16,18 @@ import {
   WardModel,
   enqueueMongoOutboxEvent,
   withMongoTransaction,
-} from "../../shared/database/index.js";
+} from "../../shared/database/index";
 import {
   canManageSchoolLocation,
   schoolRecordScopeFilter,
   type GovernmentPrincipal,
-} from "../../shared/auth/index.js";
+} from "../../shared/auth/index";
 import type {
   CreateSchoolInput,
   SchoolListQuery,
   SchoolReviewDecision,
   UpdateSchoolInput,
-} from "../../shared/contracts/index.js";
+} from "../../shared/contracts/index";
 
 type DbRecord = Record<string, unknown>;
 type SchoolDocument = DbRecord & {
@@ -95,7 +94,6 @@ function schoolScope(actor: GovernmentPrincipal): Record<string, unknown> {
   return schoolRecordScopeFilter(actor.geographyScopes);
 }
 
-@Injectable()
 export class SchoolRegistryService {
   async create(input: CreateSchoolInput, actor: GovernmentPrincipal) {
     if (!canManageSchoolLocation(actor.geographyScopes, input)) {

@@ -1,5 +1,5 @@
-import "../../scripts/load-env.js";
-import { closeMongo, connectMongo, ensureMongoIndexes, GovernmentRoleModel } from "./index.js";
+import "../../scripts/load-env";
+import { closeMongo, connectMongo, ensureMongoIndexes, GovernmentRoleModel } from "./index";
 
 const roles = [
   {

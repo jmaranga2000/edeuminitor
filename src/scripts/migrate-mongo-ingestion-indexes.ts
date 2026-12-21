@@ -1,6 +1,6 @@
-import "./load-env.js";
-import { closeMongo, connectMongo, ensureMongoIndexes } from "../shared/database/index.js";
-import { FeeStructureModel } from "../shared/database/index.js";
+import "./load-env";
+import { closeMongo, connectMongo, ensureMongoIndexes } from "../shared/database/index";
+import { FeeStructureModel } from "../shared/database/index";
 
 async function migrateMongoIngestionIndexes(): Promise<void> {
   if (process.env.CONFIRM_EDUMONITOR_MONGO_INGESTION_INDEX_MIGRATION !== "YES") {

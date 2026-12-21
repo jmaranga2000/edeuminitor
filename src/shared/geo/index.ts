@@ -1,1 +1,1 @@
-export { validateCompleteGeography } from "./validate-dataset.js";
+export { validateCompleteGeography } from "./validate-dataset";

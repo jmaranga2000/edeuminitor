@@ -1,10 +1,10 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
-import { ForbiddenException, Injectable, UnauthorizedException } from "@nestjs/common";
-import { GovernmentPrincipalSchema, type GovernmentPrincipal } from "../../shared/auth/index.js";
-import { AuditLogModel, GovernmentSessionModel, GovernmentUserModel, PendingMfaEnrollmentModel, consumeMongoRateLimit } from "../../shared/database/index.js";
-import { verifyPassword, hashPassword } from "./password.js";
-import { assertTotpEncryptionKeyConfigured, createTotpSecret, decryptTotpSecret, encryptTotpSecret, hashMfaSessionKey, totpProvisioningUri, verifyTotp } from "./totp.js";
+import { ForbiddenException, UnauthorizedException } from "../../shared/http/errors";
+import { GovernmentPrincipalSchema, type GovernmentPrincipal } from "../../shared/auth/index";
+import { AuditLogModel, GovernmentSessionModel, GovernmentUserModel, PendingMfaEnrollmentModel, consumeMongoRateLimit } from "../../shared/database/index";
+import { verifyPassword, hashPassword } from "./password";
+import { assertTotpEncryptionKeyConfigured, createTotpSecret, decryptTotpSecret, encryptTotpSecret, hashMfaSessionKey, totpProvisioningUri, verifyTotp } from "./totp";
 
 const IDLE_TTL_SECONDS = 30 * 60;
 const ABSOLUTE_TTL_SECONDS = 8 * 60 * 60;
@@ -76,7 +76,6 @@ function normalizedEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
-@Injectable()
 export class GovernmentAuthService {
   constructor() {}
 
