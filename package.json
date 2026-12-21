@@ -24,6 +24,7 @@
     "db:seed:roles": "tsx src/shared/database/seed.ts",
     "auth:bootstrap-admin": "tsx src/api/auth/bootstrap-national-admin.ts",
     "auth:seed-development-users": "tsx src/api/auth/seed-development-users.ts",
+    "data:prepare-kenya-geography": "tsx src/scripts/prepare-kenya-geography.ts",
     "import-geography": "node --import tsx --import ./src/scripts/load-env.ts src/domains/geospatial/import-geography.ts"
   },
   "dependencies": {

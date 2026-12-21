@@ -34,7 +34,7 @@ export function GeographyBrowser() {
         if (cancelled || !areas) return;
         setCounties(areas);
         setState("ready");
-        if (areas.length === 0) setMessage("No approved boundary dataset is loaded. Import remains disabled until the official source is approved.");
+        if (areas.length === 0) setMessage("No reference geography is loaded. A national geography administrator must run the audited import.");
       })
       .catch((error: unknown) => {
         if (cancelled) return;
@@ -55,11 +55,11 @@ export function GeographyBrowser() {
     if (subCounties[countyId]) return;
     try {
       const response = await sessionFetch("/api/v1/geo/counties/" + countyId + "/sub-counties", { credentials: "include", cache: "no-store" });
-      if (!response.ok) throw new Error("Sub-county data could not be loaded.");
+      if (!response.ok) throw new Error("Constituency data could not be loaded.");
       const body: unknown = await response.json();
       setSubCounties((current) => ({ ...current, [countyId]: GeographyAreaListSchema.parse(body) }));
     } catch (error: unknown) {
-      setMessage(error instanceof Error ? error.message : "Sub-county data could not be loaded.");
+      setMessage(error instanceof Error ? error.message : "Constituency data could not be loaded.");
     }
   }
 
@@ -83,14 +83,14 @@ export function GeographyBrowser() {
   return (
     <main className="workspace-page">
       <header className="workspace-heading">
-        <div><p className="eyebrow">REFERENCE DATA</p><h1>Geography</h1><p className="workspace-description">Browse the verified county, sub-county, and ward hierarchy used by school registrations.</p></div>
+        <div><p className="eyebrow">REFERENCE DATA</p><h1>Geography</h1><p className="workspace-description">Browse the county, constituency, and ward hierarchy used by school registrations.</p></div>
         <span className="status-pill status-neutral">Operator import only</span>
       </header>
       {state === "auth" && <div className="notice notice-neutral" role="status"><strong>Access is protected</strong><span>{message}</span></div>}
       {state === "error" && <div className="notice notice-error" role="alert"><strong>Geography unavailable</strong><span>{message}</span></div>}
       {state === "ready" && counties.length === 0 && <div className="notice notice-neutral" role="status"><strong>Reference dataset not loaded</strong><span>{message}</span></div>}
-      <section className="registry-card" aria-label="Administrative geography">
-        <div className="registry-card-heading"><div><h2>Administrative hierarchy</h2><p>{state === "ready" ? counties.length + " counties visible within your assigned scope" : "Loading authorized reference data…"}</p></div></div>
+      <section className="registry-card" aria-label="School location hierarchy">
+        <div className="registry-card-heading"><div><h2>School location hierarchy</h2><p>{state === "ready" ? counties.length + " counties visible within your assigned scope" : "Loading authorized reference data…"}</p></div></div>
         {state === "ready" && counties.length > 0 && (
           <div className="geography-tree">
             {counties.map((county) => (
@@ -107,13 +107,13 @@ export function GeographyBrowser() {
                         </button>
                         {expandedSubCounty === subCounty.id && (
                           <ul className="ward-list">
-                            {(wards[subCounty.id] ?? []).map((ward) => <li key={ward.id}><span>{ward.name}</span><small>{ward.code}</small></li>)}
-                            {wards[subCounty.id]?.length === 0 && <li className="tree-empty">No wards returned for this sub-county.</li>}
+                            {(wards[subCounty.id] ?? []).map((ward) => <li key={ward.id}><span>{ward.name}{ward.geometry === null && <small> Boundary unavailable</small>}</span><small>{ward.code}</small></li>)}
+                            {wards[subCounty.id]?.length === 0 && <li className="tree-empty">No wards returned for this constituency.</li>}
                           </ul>
                         )}
                       </div>
                     ))}
-                    {subCounties[county.id]?.length === 0 && <p className="tree-empty">No sub-counties returned for this county.</p>}
+                    {subCounties[county.id]?.length === 0 && <p className="tree-empty">No constituencies returned for this county.</p>}
                   </div>
                 )}
               </article>

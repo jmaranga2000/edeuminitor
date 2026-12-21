@@ -66,7 +66,11 @@ async function main(): Promise<void> {
   const counties = GeoJsonFeatureCollectionSchema.parse(JSON.parse(countyBytes.toString("utf8")));
   const subCounties = GeoJsonFeatureCollectionSchema.parse(JSON.parse(subCountyBytes.toString("utf8")));
   const wards = GeoJsonFeatureCollectionSchema.parse(JSON.parse(wardBytes.toString("utf8")));
-  validateCompleteGeography(counties, subCounties, wards);
+  validateCompleteGeography(counties, subCounties, wards, {
+    subCountyCount: 290,
+    wardCount: 1450,
+    missingWardGeometryCodes: ["0216", "0756"],
+  });
   const actorId = process.env.GEOGRAPHY_IMPORT_ACTOR_ID;
   if (!actorId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(actorId)) {
     throw new Error("Set GEOGRAPHY_IMPORT_ACTOR_ID to the UUID of an authorized government user.");

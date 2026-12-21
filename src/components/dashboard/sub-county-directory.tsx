@@ -59,12 +59,12 @@ export function SubCountyDirectory() {
       try {
         const response = await sessionFetch(`/api/v1/geo/counties/${encodeURIComponent(selectedCounty)}/sub-counties`, { cache: "no-store", signal: controller.signal });
         const body: unknown = await response.json().catch(() => null);
-        if (!response.ok) throw new Error(response.status === 403 ? "Your account does not have access to this county." : "Sub-county records could not be loaded.");
+        if (!response.ok) throw new Error(response.status === 403 ? "Your account does not have access to this county." : "Constituency records could not be loaded.");
         setSubCounties(places(body).map((place) => ({ ...place, countyId: selectedCounty })));
       } catch (cause) {
         if (cause instanceof Error && cause.name === "AbortError") return;
         setSubCounties([]);
-        setError(cause instanceof Error ? cause.message : "Sub-county records could not be loaded.");
+        setError(cause instanceof Error ? cause.message : "Constituency records could not be loaded.");
       } finally {
         if (!controller.signal.aborted) setLoadingSubCounties(false);
       }
@@ -78,14 +78,14 @@ export function SubCountyDirectory() {
       <div className="workspace-heading">
         <div>
           <p className="eyebrow">GEOGRAPHY</p>
-          <h1>Sub-counties</h1>
-          <p className="workspace-description">Browse the sub-counties available in the approved reference geography, filtered to your assigned scope.</p>
+          <h1>Constituencies</h1>
+          <p className="workspace-description">Browse the 290 electoral constituencies used in the school location hierarchy, filtered to your assigned scope.</p>
         </div>
       </div>
       <section className="registry-card">
         <div className="registry-card-heading">
-          <div><h2>Choose a county</h2><p>Sub-counties are loaded for one county at a time.</p></div>
-          <span className="record-count">{loadingSubCounties ? "Loading…" : `${subCounties.length} sub-counties`}</span>
+          <div><h2>Choose a county</h2><p>Constituencies are loaded for one county at a time.</p></div>
+          <span className="record-count">{loadingSubCounties ? "Loading…" : `${subCounties.length} constituencies`}</span>
         </div>
         <div className="sub-county-controls">
           <label htmlFor="county-select">County</label>
@@ -97,10 +97,10 @@ export function SubCountyDirectory() {
         {error && <div className="notice notice-error" role="alert">{error}</div>}
         <div className="table-scroll">
           <table className="registry-table module-table">
-            <thead><tr><th scope="col">Sub-county</th><th scope="col">Code</th><th scope="col">County</th></tr></thead>
+            <thead><tr><th scope="col">Constituency</th><th scope="col">Code</th><th scope="col">County</th></tr></thead>
             <tbody>
               {loadingCounties || loadingSubCounties ? <tr><td className="empty-table-cell" colSpan={3}>Loading geographic records…</td></tr>
-                : subCounties.length === 0 ? <tr><td className="empty-table-cell" colSpan={3}><strong>No sub-counties available</strong><span>{error || "No sub-county reference records are loaded for this county yet."}</span></td></tr>
+                : subCounties.length === 0 ? <tr><td className="empty-table-cell" colSpan={3}><strong>No constituencies available</strong><span>{error || "No constituency reference records are loaded for this county yet."}</span></td></tr>
                   : subCounties.map((subCounty) => <tr key={subCounty.id}><td>{subCounty.name}</td><td>{subCounty.code || "—"}</td><td>{counties.find((county) => county.id === selectedCounty)?.name ?? "—"}</td></tr>)}
             </tbody>
           </table>

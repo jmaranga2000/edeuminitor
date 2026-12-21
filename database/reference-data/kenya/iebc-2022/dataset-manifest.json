@@ -1,0 +1,13 @@
+{
+  "sourceName": "IEBC 2022 and American Red Cross Kenya ward boundaries",
+  "sourceVersion": "IEBC-2022-ARC-2016-adapted-2026",
+  "licence": "CC BY 4.0 for American Red Cross boundary geometry; see PROVENANCE.md",
+  "approvalReference": "EDUMONITOR-GEOGRAPHY-USER-REQUEST",
+  "completeSnapshot": true,
+  "coordinateReferenceSystem": "EPSG:4326",
+  "sha256": {
+    "counties": "e247a5444cac4cbd0f87aaa87175f7e17636c88bb3bd89bd18ed8d73316237c8",
+    "subCounties": "8ff516b42d41b5e67d4a4cade39b898f2dd7fb38562975f1e0fe1eb7c8abf41f",
+    "wards": "78bea7095306a0a194d22840f8c948d5c851da975f84102411c9d2dbc5228111"
+  }
+}

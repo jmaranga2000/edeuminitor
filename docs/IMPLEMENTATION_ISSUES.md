@@ -2,7 +2,7 @@
 
 ## Blocking dependencies
 
-1. An official administrative geography source (counties, sub-counties, wards, stable codes, boundary geometries) must be identified and approved before seeding. No values are fabricated.
+1. Kenya's 47 counties, 290 IEBC constituencies, and 1,450 IEBC wards are prepared from the documented source bundle at `database/reference-data/kenya`. Two official ward polygons (Sala and Terik) are missing from the available boundary source; they remain selectable with null geometry and cannot pass school GPS approval until reviewed boundaries are supplied. National data-steward approval is still required for a production import.
 2. Docker is not installed or discoverable in the current environment, so Compose startup and live service/migration checks remain pending. npm 11 and package-lock.json are available.
 3. Production local-auth encryption-key custody, initial administrator bootstrap, approved roles, and geographical scopes need government owner decisions.
 4. Government data-sharing authority, school onboarding approval, controller/processor roles, and DPIA must be established before live data ingestion.
@@ -35,5 +35,5 @@ The Next.js migration replaces the former RabbitMQ publisher with Vercel Queues 
 
 ## Phase 2 runtime and identity dependencies
 
-11. The geography importer requires an active, MFA-enrolled national user with the geography.manage permission; no import can run until identity records and the approved dataset exist.
+11. The geography importer requires an active, MFA-enrolled national user with the geography.manage permission. The snapshot is prepared, but the remote database import remains pending the authorized import actor UUID.
 12. Source typechecks and unit tests have run; live migrations, PostGIS import, Docker service startup, and browser validation remain pending because Docker is unavailable.

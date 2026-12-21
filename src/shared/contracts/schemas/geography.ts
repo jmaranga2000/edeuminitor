@@ -17,7 +17,7 @@ export const GeoJsonFeatureSchema = z.object({
   type: z.literal("Feature"),
   id: z.union([z.string(), z.number()]).optional(),
   properties: GeographyFeaturePropertiesSchema,
-  geometry: GeoJsonGeometrySchema,
+  geometry: GeoJsonGeometrySchema.nullable(),
 });
 
 export const GeoJsonFeatureCollectionSchema = z.object({

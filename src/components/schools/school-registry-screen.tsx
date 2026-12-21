@@ -97,6 +97,7 @@ export function SchoolRegistryScreen() {
   const [selectedWard, setSelectedWard] = useState("");
   const [formMessage, setFormMessage] = useState("");
   const requestSequence = useRef(0);
+  const selectedWardRecord = wards.find((area) => area.id === selectedWard);
 
   const loadRecords = useCallback(async (cursor?: string) => {
     const requestId = ++requestSequence.current;
@@ -190,7 +191,7 @@ export function SchoolRegistryScreen() {
         }
       })
       .catch((error: unknown) => {
-        if (!cancelled) setGeographyError(error instanceof Error ? error.message : "Sub-county reference data could not be loaded.");
+        if (!cancelled) setGeographyError(error instanceof Error ? error.message : "Constituency reference data could not be loaded.");
       });
     return () => { cancelled = true; };
   }, [selectedCounty]);
@@ -227,7 +228,7 @@ export function SchoolRegistryScreen() {
         }
       })
       .catch((error: unknown) => {
-        if (!cancelled) setGeographyError(error instanceof Error ? error.message : "Sub-county filters could not be loaded.");
+        if (!cancelled) setGeographyError(error instanceof Error ? error.message : "Constituency filters could not be loaded.");
       });
     return () => { cancelled = true; };
   }, [filterCountyId]);
@@ -445,7 +446,7 @@ export function SchoolRegistryScreen() {
               {records.map((record) => (
                 <tr key={record.id}>
                   <td><strong>{record.name}</strong><span className="table-subtext">{record.officialCode ?? "No official code"} · {record.ownership.toLowerCase().replaceAll("_", " ")}</span></td>
-                  <td><span>{record.countyName ?? countyNames.get(record.countyId) ?? "County " + shortId(record.countyId)}</span><span className="table-subtext">{record.subCountyName ?? "Sub-county " + shortId(record.subCountyId)} · {record.wardName ?? "Ward " + shortId(record.wardId)}</span></td>
+                  <td><span>{record.countyName ?? countyNames.get(record.countyId) ?? "County " + shortId(record.countyId)}</span><span className="table-subtext">{record.subCountyName ?? "Constituency " + shortId(record.subCountyId)} · {record.wardName ?? "Ward " + shortId(record.wardId)}</span></td>
                   <td>{record.levels.map((level) => level.replaceAll("_", " ")).join(", ") || record.level}</td>
                   <td><span className={"status-pill status-" + record.approvalStatus.toLowerCase()}>{record.approvalStatus.replaceAll("_", " ")}</span>{record.approvalStatus === "REJECTED" && record.lastReviewReason && <span className="table-subtext">Reason: {record.lastReviewReason}</span>}</td>
                   <td><span className="status-pill status-neutral">{record.integrationStatus.replaceAll("_", " ")}</span></td>
@@ -511,13 +512,14 @@ export function SchoolRegistryScreen() {
                   ))}
                 </fieldset>
                 <label>County<select name="countyId" required value={selectedCounty} onChange={(event) => { setSelectedCounty(event.target.value); setSelectedSubCounty(""); setSelectedWard(""); }}><option value="">Choose a county…</option>{counties.map((area) => <option value={area.id} key={area.id}>{area.name}</option>)}</select></label>
-                <label>Sub-county<select name="subCountyId" required value={selectedSubCounty} onChange={(event) => { setSelectedSubCounty(event.target.value); setSelectedWard(""); }} disabled={!selectedCounty}><option value="">Choose a sub-county…</option>{subCounties.map((area) => <option value={area.id} key={area.id}>{area.name}</option>)}</select></label>
+                <label>Constituency / sub-county<select name="subCountyId" required value={selectedSubCounty} onChange={(event) => { setSelectedSubCounty(event.target.value); setSelectedWard(""); }} disabled={!selectedCounty}><option value="">Choose a constituency…</option>{subCounties.map((area) => <option value={area.id} key={area.id}>{area.name}</option>)}</select></label>
                 <label>Ward<select name="wardId" required value={selectedWard} onChange={(event) => setSelectedWard(event.target.value)} disabled={!selectedSubCounty}><option value="">Choose a ward…</option>{wards.map((area) => <option value={area.id} key={area.id}>{area.name}</option>)}</select></label>
                 <label>Locality<input name="locality" defaultValue={editingRecord?.locality ?? ""} maxLength={160} /></label>
                 <label className="full-span">Physical address<input name="physicalAddress" defaultValue={editingRecord?.physicalAddress ?? ""} required minLength={5} maxLength={1000} /></label>
                 <label>Latitude<input name="latitude" defaultValue={editingRecord?.latitude ?? ""} type="number" step="any" min="-90" max="90" /></label>
                 <label>Longitude<input name="longitude" defaultValue={editingRecord?.longitude ?? ""} type="number" step="any" min="-180" max="180" /></label>
               </div>
+              {selectedWardRecord && selectedWardRecord.geometry === null && <div className="notice notice-neutral full-span" role="status"><strong>Ward boundary unavailable</strong><span>This ward is in the location list, but its boundary is not in the current source. You can save a draft; approval must wait until the ward boundary is verified.</span></div>}
               {formMessage && <p className="form-error" role="alert">{formMessage}</p>}
               <div className="dialog-actions"><button className="secondary-button" type="button" onClick={() => setModalOpen(false)}>Cancel</button><button className="primary-button" type="submit" disabled={saving}>{saving ? "Saving…" : editingRecord ? "Save changes" : "Save draft"}</button></div>
             </form>

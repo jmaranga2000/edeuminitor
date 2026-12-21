@@ -15,11 +15,21 @@ export function validateCompleteGeography(
   counties: GeoJsonFeatureCollection,
   subCounties: GeoJsonFeatureCollection,
   wards: GeoJsonFeatureCollection,
+  expected?: { subCountyCount?: number; wardCount?: number; missingWardGeometryCodes?: readonly string[] },
 ): void {
   const countyCodes = counties.features.map((feature) => feature.properties.code);
   unique(countyCodes, "county codes");
   if (countyCodes.length !== 47) {
     throw new Error("A complete Kenya geography snapshot must contain exactly 47 counties.");
+  }
+  if (expected?.subCountyCount !== undefined && subCounties.features.length !== expected.subCountyCount) {
+    throw new Error("A complete geography snapshot must contain exactly " + expected.subCountyCount + " sub-counties.");
+  }
+  if (expected?.wardCount !== undefined && wards.features.length !== expected.wardCount) {
+    throw new Error("A complete geography snapshot must contain exactly " + expected.wardCount + " wards.");
+  }
+  if (counties.features.some((feature) => feature.geometry === null) || subCounties.features.some((feature) => feature.geometry === null)) {
+    throw new Error("County and sub-county boundary geometry is required.");
   }
   const countySet = new Set(countyCodes);
 
@@ -39,4 +49,11 @@ export function validateCompleteGeography(
     return parent + ":" + feature.properties.code;
   });
   unique(wardKeys, "ward codes within sub-counties");
+  if (expected?.missingWardGeometryCodes) {
+    const missing = wards.features.filter((feature) => feature.geometry === null).map((feature) => feature.properties.code).sort();
+    const allowed = [...expected.missingWardGeometryCodes].sort();
+    if (JSON.stringify(missing) !== JSON.stringify(allowed)) {
+      throw new Error("Geography snapshot has unexpected missing ward boundaries.");
+    }
+  }
 }
