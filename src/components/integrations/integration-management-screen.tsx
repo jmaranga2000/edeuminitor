@@ -1,6 +1,7 @@
 "use client";
 
 import { sessionFetch } from "@/lib/session-fetch";
+import { useToast } from "@/components/ui/toast";
 import {
   CreateIntegrationSchema,
   CreateWebhookSchema,
@@ -50,6 +51,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export function IntegrationManagementScreen() {
+  const { toast } = useToast();
   const [integrations, setIntegrations] = useState<IntegrationDashboardItem[]>([]);
   const [schools, setSchools] = useState<IntegrationSchoolOption[]>([]);
   const [loading, setLoading] = useState(true);
@@ -167,6 +169,7 @@ export function IntegrationManagementScreen() {
         }
       }
       await loadIntegrations();
+      toast({ tone: "success", title: label + " completed", description: "The integration workspace reflects the saved change." });
       return true;
     } catch (error: unknown) {
       setNotice({ kind: "error", message: error instanceof Error ? error.message : label + " failed." });

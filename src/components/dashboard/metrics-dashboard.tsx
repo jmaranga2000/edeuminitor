@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { sessionFetch } from "@/lib/session-fetch";
+import { CardLink } from "@/components/ui/card";
 
 type MetricDefinition = {
   label: string;
@@ -71,12 +71,12 @@ export function MetricsDashboard({
         {metrics.map((metric, index) => {
           const state = states[index] ?? { value: "—", description: "Loading current records…", loading: true };
           return (
-            <Link className="metric-card" href={metric.href} key={metric.label} aria-busy={state.loading}>
+            <CardLink className="metric-card" href={metric.href} key={metric.label} aria-busy={state.loading}>
               <span className="metric-label">{metric.label}</span>
               <strong>{state.value}</strong>
               <span className="metric-description">{state.description}</span>
               <span className="metric-link">Open records <span aria-hidden="true">→</span></span>
-            </Link>
+            </CardLink>
           );
         })}
       </section>

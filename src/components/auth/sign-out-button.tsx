@@ -1,6 +1,7 @@
 "use client";
 
 import { sessionFetch } from "@/lib/session-fetch";
+import { Button } from "@/components/ui/button";
 
 export function SignOutButton() {
   async function signOut(): Promise<void> {
@@ -16,6 +17,6 @@ export function SignOutButton() {
     }
     window.location.assign("/login");
   }
-  return <button className="secondary-button" type="button" onClick={() => void signOut()}>Sign out</button>;
+  return <Button className="portal-sign-out" variant="quiet" size="sm" type="button" onClick={() => void signOut()}>Sign out</Button>;
 }
 

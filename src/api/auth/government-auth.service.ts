@@ -238,15 +238,28 @@ export class GovernmentAuthService {
     await this.rateLimit("auth:mfa-enrollment:" + hash(current.principal.userId), 10, 900);
     if (!verifyTotp(secret, code)) throw new UnauthorizedException("The authenticator code is incorrect.");
 
-    const latest = await GovernmentUserModel.findOne({ _id: current.principal.userId, status: "ACTIVE" })
+    const eligibleStatuses = ["ACTIVE", "INVITED"];
+    const latest = await GovernmentUserModel.findOne({
+      _id: current.principal.userId,
+      status: { $in: eligibleStatuses },
+    })
       .select("authSessionVersion +mfaSecretCiphertext").lean().exec();
     if (!latest || typeof latest.authSessionVersion !== "number") throw new UnauthorizedException("Sign in again to continue.");
     if (typeof latest.mfaSecretCiphertext === "string") throw new ForbiddenException("An authenticator is already enrolled. Ask an administrator to reset MFA.");
     const newVersion = latest.authSessionVersion + 1;
     const update = await GovernmentUserModel.updateOne(
-      { _id: current.principal.userId, authSessionVersion: latest.authSessionVersion, status: "ACTIVE", mfaSecretCiphertext: null },
       {
-        $set: { mfaSecretCiphertext: encryptTotpSecret(secret), mfaEnrolledAt: new Date() },
+        _id: current.principal.userId,
+        authSessionVersion: latest.authSessionVersion,
+        status: { $in: eligibleStatuses },
+        mfaSecretCiphertext: null,
+      },
+      {
+        $set: {
+          mfaSecretCiphertext: encryptTotpSecret(secret),
+          mfaEnrolledAt: new Date(),
+          status: "ACTIVE",
+        },
         $inc: { authSessionVersion: 1 },
       },
     ).exec();

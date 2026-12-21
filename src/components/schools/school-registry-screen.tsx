@@ -1,6 +1,7 @@
 "use client";
 
 import { sessionFetch } from "@/lib/session-fetch";
+import { useToast } from "@/components/ui/toast";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   CreateSchoolSchema,
@@ -62,6 +63,7 @@ function dateLabel(value: string | null): string {
 }
 
 export function SchoolRegistryScreen() {
+  const { toast } = useToast();
   const [records, setRecords] = useState<SchoolRegistryRecord[]>([]);
   const [counties, setCounties] = useState<GeographyArea[]>([]);
   const [subCounties, setSubCounties] = useState<GeographyArea[]>([]);
@@ -250,6 +252,7 @@ export function SchoolRegistryScreen() {
 
   async function submitSchool(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
+    const wasEditing = Boolean(editingRecord);
     setFormMessage("");
     const formElement = event.currentTarget;
     const data = new FormData(formElement);
@@ -303,6 +306,7 @@ export function SchoolRegistryScreen() {
       setEditingRecord(null);
       setModalOpen(false);
       await loadRecords();
+      toast({ tone: "success", title: wasEditing ? "School details saved" : "School draft created", description: wasEditing ? "The registry record has been updated." : "You can review the draft and submit it for approval." });
     } catch (error: unknown) {
       setFormMessage(error instanceof Error ? error.message : "School registration failed.");
     } finally {
@@ -331,6 +335,7 @@ export function SchoolRegistryScreen() {
       const body: unknown = await response.json().catch(() => null);
       if (!response.ok) throw new Error(responseMessage(body));
       await loadRecords();
+      toast({ tone: "success", title: "School sent for review", description: "The record is now in the approval queue." });
     } catch (error: unknown) {
       setBanner({
         kind: "error",
@@ -362,6 +367,7 @@ export function SchoolRegistryScreen() {
         return;
       }
       await loadRecords();
+      toast({ tone: "success", title: action === "approve" ? "School approved" : "School returned", description: action === "approve" ? "The approval decision was recorded." : "The rejection decision was recorded." });
     } catch (error: unknown) {
       setBanner({ kind: "error", message: error instanceof Error ? error.message : "The review decision could not be saved." });
     }

@@ -1,8 +1,7 @@
 import type { ReactNode } from "react";
-import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { SignOutButton } from "@/components/auth/sign-out-button";
+import { PortalShell, type PortalNavigationItem } from "@/components/dashboard/portal-shell";
 
 type SessionResponse = {
   user?: { displayName?: string; email?: string | null };
@@ -30,36 +29,23 @@ export default async function DashboardLayout({ children }: Readonly<{ children:
   const permissions = new Set(identity.principal?.permissions ?? []);
   const canReadNational = permissions.has("reports.read") || permissions.has("schools.read");
   const canReadFinance = ["finance.summary.read", "finance.transactions.read", "finance.reconciliation.read"].some((permission) => permissions.has(permission));
+  const navigation: PortalNavigationItem[] = [];
+  if (canReadNational) navigation.push({ href: "/national", label: "National overview", icon: "dashboard", section: "OVERVIEW" });
+  if (permissions.has("schools.read")) navigation.push({ href: "/schools", label: "School registry", icon: "schools", section: "EDUCATION DATA" });
+  if (permissions.has("geography.read")) navigation.push(
+    { href: "/geography", label: "Geography", icon: "geography", section: "EDUCATION DATA" },
+    { href: "/counties", label: "Counties", icon: "county", section: "EDUCATION DATA" },
+    { href: "/sub-counties", label: "Sub-counties", icon: "subcounty", section: "EDUCATION DATA" },
+  );
+  if (permissions.has("attendance.read")) navigation.push({ href: "/attendance", label: "Attendance", icon: "attendance", section: "EDUCATION DATA" });
+  if (permissions.has("enrollment.read")) navigation.push({ href: "/enrollment", label: "Enrollment", icon: "enrollment", section: "EDUCATION DATA" });
+  if (permissions.has("staff.read")) navigation.push({ href: "/staff", label: "Staff", icon: "staff", section: "EDUCATION DATA" });
+  if (canReadFinance) navigation.push({ href: "/finance", label: "Finance", icon: "finance", section: "OVERSIGHT" });
+  if (permissions.has("reports.read")) navigation.push({ href: "/analytics", label: "Analytics", icon: "analytics", section: "OVERSIGHT" });
+  if (permissions.has("integrations.read")) navigation.push({ href: "/integrations", label: "Integrations", icon: "integrations", section: "OVERSIGHT" });
+  if (permissions.has("users.manage")) navigation.push({ href: "/administration", label: "Administration", icon: "administration", section: "OVERSIGHT" });
   return (
-    <div className="portal-shell">
-      <header className="portal-header">
-        <Link href={canReadNational ? "/national" : "/schools"} className="portal-brand">
-          <span className="brand-mark" aria-hidden="true">EM</span>
-          <span><strong>EduMonitor Kenya</strong><small>Government portal</small></span>
-        </Link>
-        <nav aria-label="Government modules">
-          {canReadNational && <Link href="/national">National</Link>}
-          {permissions.has("schools.read") && <Link href="/schools">Schools</Link>}
-          {permissions.has("geography.read") && <>
-            <Link href="/geography">Geography</Link>
-            <Link href="/counties">Counties</Link>
-            <Link href="/sub-counties">Sub-counties</Link>
-          </>}
-          {permissions.has("attendance.read") && <Link href="/attendance">Attendance</Link>}
-          {permissions.has("enrollment.read") && <Link href="/enrollment">Enrollment</Link>}
-          {permissions.has("staff.read") && <Link href="/staff">Staff</Link>}
-          {canReadFinance && <Link href="/finance">Finance</Link>}
-          {permissions.has("reports.read") && <Link href="/analytics">Analytics</Link>}
-          {permissions.has("integrations.read") && <Link href="/integrations">Integrations</Link>}
-          {permissions.has("users.manage") && <Link href="/administration">Administration</Link>}
-        </nav>
-        <div className="portal-user">
-          <span><strong>{identity.user.displayName}</strong>{identity.user.email && <small>{identity.user.email}</small>}</span>
-          <SignOutButton />
-        </div>
-      </header>
-      <div className="portal-content">{children}</div>
-    </div>
+    <PortalShell user={{ displayName: identity.user.displayName, email: identity.user.email ?? null }} navigation={navigation}>{children}</PortalShell>
   );
 }
 
