@@ -36,9 +36,151 @@ const root = resolve(process.cwd());
 const sourceDirectory = resolve(root, "database/reference-data/kenya/source");
 const outputDirectory = resolve(root, "database/reference-data/kenya/iebc-2022");
 const knownMissingGeometryCodes = ["0216", "0756"];
+const MAX_REPAIR_SPIKE_DISTANCE_METERS = 500;
+let repairedSpikeCount = 0;
+let splitTouchingRingCount = 0;
+let removedDuplicateVertexCount = 0;
 
 async function json<T>(path: string): Promise<T> {
   return JSON.parse(await readFile(path, "utf8")) as T;
+}
+
+function cross(a: Position, b: Position, c: Position): number {
+  return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+}
+
+function properSegmentsCross(a: Position, b: Position, c: Position, d: Position): boolean {
+  const firstC = cross(a, b, c);
+  const firstD = cross(a, b, d);
+  const secondA = cross(c, d, a);
+  const secondB = cross(c, d, b);
+  return firstC * firstD < -1e-20 && secondA * secondB < -1e-20;
+}
+
+function distanceMeters(a: Position, b: Position): number {
+  const radians = Math.PI / 180;
+  const latitudeA = a[1] * radians;
+  const latitudeB = b[1] * radians;
+  const latitudeDelta = latitudeB - latitudeA;
+  const longitudeDelta = (b[0] - a[0]) * radians;
+  const h = Math.sin(latitudeDelta / 2) ** 2 +
+    Math.cos(latitudeA) * Math.cos(latitudeB) * Math.sin(longitudeDelta / 2) ** 2;
+  return 6_371_000 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+}
+
+function repairSmallCrossingSpikes(input: Position[]): Position[] {
+  const ring = [...input];
+  if (ring.length < 4) throw new Error("A polygon ring must have at least four positions.");
+  const first = ring[0]!;
+  const last = ring[ring.length - 1]!;
+  if (first[0] !== last[0] || first[1] !== last[1]) {
+    throw new Error("A polygon ring must be closed before validation.");
+  }
+
+  let repaired = false;
+  for (let pass = 0; pass < 20; pass += 1) {
+    let crossingFound = false;
+    const edgeCount = ring.length - 1;
+    for (let firstEdge = 0; firstEdge < edgeCount; firstEdge += 1) {
+      for (let secondEdge = firstEdge + 2; secondEdge < edgeCount; secondEdge += 1) {
+        if (firstEdge === 0 && secondEdge === edgeCount - 1) continue;
+        if (!properSegmentsCross(
+          ring[firstEdge]!, ring[firstEdge + 1]!, ring[secondEdge]!, ring[secondEdge + 1]!,
+        )) continue;
+
+        // Remove only a short, local loop around the crossing. Any larger or
+        // less local crossing requires source review and stops snapshot build.
+        const loopStart = ring[firstEdge + 1]!;
+        const loop = ring.slice(firstEdge + 1, secondEdge + 1);
+        const isSmallSpike = secondEdge - firstEdge <= 3 &&
+          loop.every((position) => distanceMeters(loopStart, position) <= MAX_REPAIR_SPIKE_DISTANCE_METERS);
+        if (!isSmallSpike) {
+          throw new Error("Boundary contains an unresolved self-crossing at edges " + firstEdge +
+            " and " + secondEdge + " (" + JSON.stringify(loop) + ").");
+        }
+
+        ring.splice(firstEdge + 1, secondEdge - firstEdge);
+        repairedSpikeCount += 1;
+        repaired = true;
+        crossingFound = true;
+        break;
+      }
+      if (crossingFound) break;
+    }
+    if (!crossingFound) return repaired ? ring : input;
+  }
+  throw new Error("Boundary has too many crossing spikes to repair safely.");
+}
+
+function splitTouchingRing(input: Position[]): Position[][] {
+  const ring: Position[] = [];
+  for (const position of input) {
+    const last = ring[ring.length - 1];
+    if (last && last[0] === position[0] && last[1] === position[1]) {
+      removedDuplicateVertexCount += 1;
+      continue;
+    }
+    ring.push(position);
+  }
+  if (ring.length > 0 && (ring[0]![0] !== ring[ring.length - 1]![0] || ring[0]![1] !== ring[ring.length - 1]![1])) {
+    ring.push(ring[0]!);
+  }
+  if (ring.length < 4) throw new Error("Boundary contains a degenerate ring after duplicate removal.");
+
+  const vertices = ring.slice(0, -1);
+  const seen = new Map<string, number>();
+  for (let index = 0; index < vertices.length; index += 1) {
+    const position = vertices[index]!;
+    const key = position[0] + ":" + position[1];
+    const previous = seen.get(key);
+    if (previous === undefined) {
+      seen.set(key, index);
+      continue;
+    }
+    const firstCycle = ring.slice(previous, index + 1);
+    const remainingCycle = [...ring.slice(0, previous + 1), ...ring.slice(index + 1)];
+    if (firstCycle.length < 4 || remainingCycle.length < 4) {
+      throw new Error("Boundary contains a degenerate point-touching ring.");
+    }
+    splitTouchingRingCount += 1;
+    return [...splitTouchingRing(firstCycle), ...splitTouchingRing(remainingCycle)];
+  }
+  return [ring];
+}
+
+function pointInRing(point: Position, ring: Position[]): boolean {
+  let inside = false;
+  for (let current = 0, previous = ring.length - 2; current < ring.length - 1; previous = current, current += 1) {
+    const a = ring[current]!;
+    const b = ring[previous]!;
+    if ((a[1] > point[1]) !== (b[1] > point[1]) &&
+      point[0] < ((b[0] - a[0]) * (point[1] - a[1])) / (b[1] - a[1]) + a[0]) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+function repairGeometry(geometry: GeoJsonGeometry): GeoJsonGeometry {
+  const inputPolygons = geometry.type === "Polygon"
+    ? [geometry.coordinates as Position[][]]
+    : geometry.coordinates as Position[][][];
+  const polygons: Position[][][] = [];
+  for (const polygon of inputPolygons) {
+    const outerRings = splitTouchingRing(repairSmallCrossingSpikes(polygon[0]!));
+    const repairedPolygons = outerRings.map((outerRing) => [outerRing]);
+    for (const rawHole of polygon.slice(1)) {
+      for (const hole of splitTouchingRing(repairSmallCrossingSpikes(rawHole))) {
+        const parent = repairedPolygons.find((candidate) => pointInRing(hole[0]!, candidate[0]!));
+        if (!parent) throw new Error("Boundary has a hole that cannot be assigned after geometry repair.");
+        parent.push(hole);
+      }
+    }
+    polygons.push(...repairedPolygons);
+  }
+  return geometry.type === "MultiPolygon" || polygons.length > 1
+    ? { type: "MultiPolygon", coordinates: polygons }
+    : { type: "Polygon", coordinates: polygons[0]! };
 }
 
 function requireRecord<T>(value: T | undefined, label: string): T {
@@ -81,7 +223,7 @@ function topologyFeatures(topology: Topology): SourceFeature[] {
     return {
       type: "Feature",
       properties: geometry.properties,
-      geometry: { type: geometry.type, coordinates } as GeoJsonGeometry,
+      geometry: repairGeometry({ type: geometry.type, coordinates } as GeoJsonGeometry),
     };
   });
 }
@@ -223,7 +365,10 @@ async function main(): Promise<void> {
     },
   };
   await writeFile(resolve(outputDirectory, "dataset-manifest.json"), JSON.stringify(manifest, null, 2) + "\n", "utf8");
-  console.info("Prepared Kenya geography snapshot: 47 counties, 290 constituencies, 1,450 wards (2 wards have no verified polygon).");
+  console.info("Prepared Kenya geography snapshot: 47 counties, 290 constituencies, 1,450 wards; repaired " +
+    repairedSpikeCount + " local boundary spikes and split " + splitTouchingRingCount +
+    " point-touching rings; removed " + removedDuplicateVertexCount +
+    " repeated adjacent vertices (2 wards have no verified polygon).");
 }
 
 void main().catch((error: unknown) => {

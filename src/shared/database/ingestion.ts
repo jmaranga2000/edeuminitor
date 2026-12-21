@@ -55,6 +55,7 @@ export async function withIngestionReceipt(
   idempotencyKey: string,
   payload: unknown,
   work: (session: mongoose.ClientSession) => Promise<{ resourceType: string; resourceId: string }>,
+  options: { allowPendingSchoolProfile?: boolean } = {},
 ): Promise<IngestionReceiptResult> {
   const payloadChecksum = checksumIngestionPayload(payload);
   const filter = { integrationId: claims.integrationId, operation, idempotencyKey };
@@ -74,9 +75,19 @@ export async function withIngestionReceipt(
   try {
     return await withMongoTransaction(async (session) => {
       const duplicate = await IngestionReceiptModel.findOne(filter).session(session).lean().exec();
+      const mayBootstrapSchoolProfile = options.allowPendingSchoolProfile === true && requiredScope === "school.profile.write";
       const activeIntegration = await SchoolIntegrationModel.findOne({
         _id: claims.integrationId, clientId: claims.clientId, schoolId: claims.schoolId, systemCode: claims.systemCode,
-        status: "ACTIVE", schoolStatus: "ACTIVE", approvalStatus: "APPROVED", scopes: requiredScope,
+        scopes: requiredScope,
+        ...(mayBootstrapSchoolProfile ? {
+          $or: [
+            { status: "ACTIVE", schoolStatus: "ACTIVE", approvalStatus: "APPROVED" },
+            {
+              status: "PENDING_APPROVAL", schoolStatus: "PENDING_VERIFICATION",
+              approvalStatus: { $in: ["DRAFT", "REJECTED"] }, systemCode: "EDUCBE",
+            },
+          ],
+        } : { status: "ACTIVE", schoolStatus: "ACTIVE", approvalStatus: "APPROVED" }),
       }).session(session).lean().exec();
       if (!activeIntegration) throw new IntegrationInactiveError();
       if (duplicate) {
@@ -97,7 +108,21 @@ export async function withIngestionReceipt(
         status: "SUCCEEDED", startedAt: completedAt, completedAt, recordsReceived: 1, recordsAccepted: 1, recordsRejected: 0,
         correlationId: idempotencyKey,
       }], { session });
-      const healthUpdate = await SchoolIntegrationModel.updateOne({ _id: claims.integrationId, status: "ACTIVE" }, { $set: {
+      const healthUpdate = await SchoolIntegrationModel.updateOne({
+        _id: claims.integrationId,
+        clientId: claims.clientId,
+        schoolId: claims.schoolId,
+        systemCode: claims.systemCode,
+        ...(mayBootstrapSchoolProfile ? {
+          $or: [
+            { status: "ACTIVE", schoolStatus: "ACTIVE", approvalStatus: "APPROVED" },
+            {
+              status: "PENDING_APPROVAL", schoolStatus: "PENDING_VERIFICATION",
+              approvalStatus: { $in: ["DRAFT", "REJECTED"] }, systemCode: "EDUCBE",
+            },
+          ],
+        } : { status: "ACTIVE", schoolStatus: "ACTIVE", approvalStatus: "APPROVED" }),
+      }, { $set: {
         lastHealthCheckedAt: completedAt, healthStatus: "HEALTHY", healthErrorSummary: null,
       } }, { session }).exec();
       if (healthUpdate.matchedCount !== 1) throw new IntegrationInactiveError();

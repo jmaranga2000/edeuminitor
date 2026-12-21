@@ -44,9 +44,9 @@ type SchoolDocument = DbRecord & {
   status: string;
   approvalStatus: string;
   categoryId?: string | null;
-  countyId: string;
-  subCountyId: string;
-  wardId: string;
+  countyId: string | null;
+  subCountyId: string | null;
+  wardId: string | null;
   location?: { type: "Point"; coordinates: number[] } | null;
   physicalAddress?: string | null;
   locality?: string | null;
@@ -101,10 +101,6 @@ function schoolScope(actor: GovernmentPrincipal): Record<string, unknown> {
 
 export class SchoolRegistryService {
   async create(input: CreateSchoolInput, actor: GovernmentPrincipal) {
-    if (!canManageSchoolLocation(actor.geographyScopes, input)) {
-      throw new ForbiddenException("The school location is outside the actor's assigned geography.");
-    }
-
     const suppliedKey = input.eduCbeApiKey?.trim();
     let integrationCredential: { clientId: string; credentialHash: string } | null = null;
     if (suppliedKey) {
@@ -112,33 +108,41 @@ export class SchoolRegistryService {
       if (!match) throw new BadRequestException("EduCBE API key format is invalid.");
       integrationCredential = { clientId: match[1]!, credentialHash: await hashIntegrationSecret(match[2]!) };
     }
+    const hasGeography = Boolean(input.countyId && input.subCountyId && input.wardId);
+    const nationalActor = actor.geographyScopes.some((scope) => scope.level === "NATIONAL");
+    if (hasGeography && !canManageSchoolLocation(actor.geographyScopes, {
+      countyId: input.countyId!, subCountyId: input.subCountyId!, wardId: input.wardId!,
+    })) throw new ForbiddenException("The school location is outside the actor's assigned geography.");
+    if (!hasGeography && (!integrationCredential || !nationalActor)) {
+      throw new ForbiddenException("A national administrator must attach an EduCBE API key to create a draft before location sync.");
+    }
 
     try {
       const schoolId = randomUUID();
       await withMongoTransaction(async (session) => {
-        await this.assertActiveGeography(input.countyId, input.subCountyId, input.wardId, session);
+        if (hasGeography) await this.assertActiveGeography(input.countyId!, input.subCountyId!, input.wardId!, session);
         if (input.categoryId) await this.assertActiveCategory(input.categoryId, session);
-        await this.assertNoPossibleDuplicate(input.name, input.wardId, input.officialCode ?? null, undefined, session);
+        if (input.wardId) await this.assertNoPossibleDuplicate(input.name, input.wardId, input.officialCode ?? null, undefined, session);
 
         const school = (await SchoolModel.create([{
           _id: schoolId,
           officialCode: input.officialCode ?? null,
           name: input.name,
           ownership: input.ownership,
-          level: input.levels.length > 1 ? "COMBINED" : input.levels[0]!,
-          levels: input.levels,
+          level: input.levels?.length ? (input.levels.length > 1 ? "COMBINED" : input.levels[0]!) : "OTHER",
+          levels: input.levels ?? [],
           status: "PENDING_VERIFICATION",
           approvalStatus: "DRAFT",
           categoryId: input.categoryId ?? null,
-          countyId: input.countyId,
-          subCountyId: input.subCountyId,
-          wardId: input.wardId,
+          countyId: input.countyId ?? null,
+          subCountyId: input.subCountyId ?? null,
+          wardId: input.wardId ?? null,
           ...(input.latitude !== undefined && input.longitude !== undefined
             ? { location: { type: "Point", coordinates: [input.longitude, input.latitude] } }
             : {}),
-          physicalAddress: input.physicalAddress,
+          physicalAddress: input.physicalAddress ?? null,
           locality: input.locality ?? null,
-          instructionMode: input.instructionMode,
+          instructionMode: input.instructionMode ?? "NOT_RECORDED",
           registeredAt: new Date(),
           identifiers: input.identifiers.map((identifier) => ({
             ...identifier,
@@ -151,7 +155,7 @@ export class SchoolRegistryService {
             _id: randomUUID(),
             schoolId,
             schoolName: input.name,
-            schoolScope: { countyId: input.countyId, subCountyId: input.subCountyId, wardId: input.wardId },
+            schoolScope: { countyId: input.countyId ?? null, subCountyId: input.subCountyId ?? null, wardId: input.wardId ?? null },
             schoolStatus: "PENDING_VERIFICATION",
             approvalStatus: "DRAFT",
             systemCode: "EDUCBE",
@@ -194,11 +198,17 @@ export class SchoolRegistryService {
       async (session) => {
         const raw = await SchoolModel.findOne({
           _id: principal.schoolId,
-          status: "ACTIVE",
-          approvalStatus: "APPROVED",
+          status: { $in: ["ACTIVE", "PENDING_VERIFICATION"] },
+          approvalStatus: { $in: ["APPROVED", "DRAFT", "REJECTED"] },
         }).session(session).lean().exec();
-        if (!raw) throw new ForbiddenException("The approved school record for this integration is unavailable.");
+        if (!raw) throw new ForbiddenException("The school record is unavailable for profile synchronization.");
         const school = raw as unknown as SchoolDocument;
+        const maySyncPendingProfile = school.status === "PENDING_VERIFICATION" &&
+          ["DRAFT", "REJECTED"].includes(school.approvalStatus) && principal.systemCode === "EDUCBE";
+        const isApprovedSchool = school.status === "ACTIVE" && school.approvalStatus === "APPROVED";
+        if (!maySyncPendingProfile && !isApprovedSchool) {
+          throw new ConflictException("School profile synchronization is paused while the registration is under review.");
+        }
         const reportedAt = new Date(input.reportedAt);
         const previousValue = school.externalProfileUpdatedAt;
         const previousTime = previousValue instanceof Date
@@ -207,23 +217,56 @@ export class SchoolRegistryService {
         if (reportedAt.getTime() >= previousTime) {
           const set: Record<string, unknown> = {
             name: input.schoolName,
-            physicalAddress: input.physicalAddress,
-            locality: input.locality,
             externalProfileUpdatedAt: reportedAt,
           };
+          if (input.instructionMode) set.instructionMode = input.instructionMode;
+          if (input.schoolLevel) {
+            set.levels = input.schoolLevel === "PRIMARY" ? ["PRIMARY"] : ["JUNIOR_SECONDARY", "SENIOR_SECONDARY"];
+            set.level = input.schoolLevel === "PRIMARY" ? "PRIMARY" : "COMBINED";
+          }
+          if (input.physicalAddress?.trim()) set.physicalAddress = input.physicalAddress.trim();
+          if (input.locality?.trim()) set.locality = input.locality.trim();
           if (input.latitude !== null && input.longitude !== null) {
             const coordinates = [input.longitude, input.latitude];
-            if (!await this.isLocationInsideWard(school.wardId, coordinates, session)) {
-              throw new BadRequestException("EduCBE school GPS coordinates are outside the approved ward boundary.");
+            const wardRaw = await WardModel.findOne({
+              isActive: true,
+              geometry: { $geoIntersects: { $geometry: { type: "Point", coordinates } } },
+            }).session(session).lean().exec();
+            if (!wardRaw) throw new BadRequestException("EduCBE school GPS coordinates are outside active ward boundaries.");
+            const ward = record(wardRaw);
+            const wardId = String(ward._id ?? "");
+            const subCountyId = typeof ward.parentId === "string" ? ward.parentId : "";
+            const subCountyRaw = subCountyId
+              ? await SubCountyModel.findOne({ _id: subCountyId, isActive: true }).session(session).lean().exec()
+              : null;
+            const subCounty = record(subCountyRaw);
+            const countyId = typeof subCounty.parentId === "string" ? subCounty.parentId : "";
+            const county = countyId
+              ? await CountyModel.findOne({ _id: countyId, isActive: true }).session(session).select("_id").lean().exec()
+              : null;
+            if (!wardId || !subCountyId || !countyId || !county) {
+              throw new BadRequestException("EduCBE GPS coordinates match an incomplete or inactive geography record.");
             }
+            await this.assertNoPossibleDuplicate(input.schoolName, wardId, school.officialCode ?? null, school._id, session);
             set.location = { type: "Point", coordinates };
+            set.countyId = countyId;
+            set.subCountyId = subCountyId;
+            set.wardId = wardId;
           }
           const update = await SchoolModel.updateOne(
-            { _id: school._id, status: "ACTIVE", approvalStatus: "APPROVED" },
+            { _id: school._id, status: school.status, approvalStatus: school.approvalStatus },
             { $set: set },
             { session },
           ).exec();
-          if (update.matchedCount !== 1) throw new ConflictException("The approved school changed while its EduCBE profile was syncing.");
+          if (update.matchedCount !== 1) throw new ConflictException("The school registration changed while its EduCBE profile was syncing.");
+          await SchoolIntegrationModel.updateOne({ _id: principal.integrationId, schoolId: school._id }, { $set: {
+            schoolName: input.schoolName,
+            schoolScope: {
+              countyId: typeof set.countyId === "string" ? set.countyId : school.countyId,
+              subCountyId: typeof set.subCountyId === "string" ? set.subCountyId : school.subCountyId,
+              wardId: typeof set.wardId === "string" ? set.wardId : school.wardId,
+            },
+          } }, { session }).exec();
           await AuditLogModel.create([{
             _id: randomUUID(),
             actorUserId: "integration:" + principal.clientId,
@@ -231,11 +274,16 @@ export class SchoolRegistryService {
             resourceType: "school",
             resourceId: school._id,
             outcome: "SUCCESS",
-            details: { sourceSystem: principal.systemCode, sourceRecordId: input.sourceRecordId, reportedAt: input.reportedAt },
+            details: {
+              sourceSystem: principal.systemCode, sourceRecordId: input.sourceRecordId,
+              reportedAt: input.reportedAt, pendingRegistrationSync: maySyncPendingProfile,
+              locationVerified: input.latitude !== null && input.longitude !== null,
+            },
           }], { session });
         }
         return { resourceType: "school", resourceId: principal.schoolId };
       },
+      { allowPendingSchoolProfile: principal.systemCode === "EDUCBE" },
     );
   }
 
@@ -312,11 +360,17 @@ export class SchoolRegistryService {
           subCountyId: input.subCountyId ?? existing.subCountyId,
           wardId: input.wardId ?? existing.wardId,
         };
-        if (!canManageSchoolLocation(actor.geographyScopes, location)) {
+        const hasLocation = Boolean(location.countyId && location.subCountyId && location.wardId);
+        const nationalActor = actor.geographyScopes.some((scope) => scope.level === "NATIONAL");
+        if (hasLocation && !canManageSchoolLocation(actor.geographyScopes, {
+          countyId: location.countyId!, subCountyId: location.subCountyId!, wardId: location.wardId!,
+        })) {
           throw new ForbiddenException("The school location is outside the actor's assigned geography.");
         }
+        if (!hasLocation && !nationalActor) throw new ForbiddenException("A national administrator must manage a school draft before its location sync.");
         if ("countyId" in input || "subCountyId" in input || "wardId" in input) {
-          await this.assertActiveGeography(location.countyId, location.subCountyId, location.wardId, session);
+          if (!hasLocation) throw new BadRequestException("Choose the county, constituency, and ward together.");
+          await this.assertActiveGeography(location.countyId!, location.subCountyId!, location.wardId!, session);
         }
         if (input.categoryId) await this.assertActiveCategory(input.categoryId, session);
 
@@ -325,7 +379,7 @@ export class SchoolRegistryService {
         const officialCode = Object.prototype.hasOwnProperty.call(inputRecord, "officialCode")
           ? (input.officialCode ?? null)
           : (existing.officialCode ?? null);
-        await this.assertNoPossibleDuplicate(name, location.wardId, officialCode, id, session);
+        if (location.wardId) await this.assertNoPossibleDuplicate(name, location.wardId, officialCode, id, session);
 
         const hasLatitude = Object.prototype.hasOwnProperty.call(inputRecord, "latitude");
         const hasLongitude = Object.prototype.hasOwnProperty.call(inputRecord, "longitude");
@@ -405,7 +459,8 @@ export class SchoolRegistryService {
         throw new ConflictException("Only draft or rejected registrations can be submitted.");
       }
       if (!school.physicalAddress || school.physicalAddress.trim().length < 5 ||
-        school.instructionMode === "NOT_RECORDED" || !school.levels.length || !school.location) {
+        school.instructionMode === "NOT_RECORDED" || !school.levels.length || !school.location ||
+        !school.countyId || !school.subCountyId || !school.wardId) {
         throw new BadRequestException("Address, active geography, operating mode, school level, and an in-ward GPS coordinate are required before review.");
       }
       await this.assertActiveGeography(school.countyId, school.subCountyId, school.wardId, session);
@@ -446,6 +501,9 @@ export class SchoolRegistryService {
       const school = await this.findScopedSchool(id, actor, session);
       if (school.approvalStatus !== "PENDING_REVIEW") {
         throw new ConflictException("Only registrations awaiting review can be approved or rejected.");
+      }
+      if (!school.countyId || !school.subCountyId || !school.wardId) {
+        throw new ConflictException("The school no longer has a complete active geography assignment.");
       }
       await this.assertActiveGeography(school.countyId, school.subCountyId, school.wardId, session);
       if (nextStatus === "APPROVED" && (!school.location ||
@@ -613,9 +671,9 @@ export class SchoolRegistryService {
         countyId: school.countyId,
         subCountyId: school.subCountyId,
         wardId: school.wardId,
-        countyName: countyById.get(school.countyId) ?? null,
-        subCountyName: subCountyById.get(school.subCountyId) ?? null,
-        wardName: wardById.get(school.wardId) ?? null,
+        countyName: school.countyId ? countyById.get(school.countyId) ?? null : null,
+        subCountyName: school.subCountyId ? subCountyById.get(school.subCountyId) ?? null : null,
+        wardName: school.wardId ? wardById.get(school.wardId) ?? null : null,
         physicalAddress: school.physicalAddress ?? null,
         locality: school.locality ?? null,
         instructionMode: school.instructionMode,

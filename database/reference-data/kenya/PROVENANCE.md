@@ -15,6 +15,15 @@ The IEBC 2022 reference contains 1,450 official wards. The available boundary bu
 - `0216` Sala — Mandera County, Lafey constituency
 - `0756` Terik — Nandi County, Aldai constituency
 
+The prepared geometry generator also found and removed three short local
+self-crossing spikes, removed 100 consecutive duplicate vertices, and split
+one point-touching ring into separate polygon components. It only repairs a
+crossing when the intervening loop spans no more than 500 metres and at most
+three edges; any larger or less local crossing stops generation for review.
+The split preserves both polygon components. These checks keep MongoDB's
+`2dsphere` indexes from rejecting the snapshot while leaving the remainder
+of each boundary unchanged.
+
 These two wards are included in the school selector with `geometry: null`. EduMonitor's school approval workflow checks the submitted GPS point against a ward polygon, so approval for a school assigned to either ward must wait until those official boundaries are supplied and reviewed. The import validator allows only these two missing ward geometries and rejects any other gap.
 
 ## Prepare and import

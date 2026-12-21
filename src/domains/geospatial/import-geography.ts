@@ -132,34 +132,65 @@ async function main(): Promise<void> {
       await SubCountyModel.updateMany({}, { $set: { isActive: false } }, { session }).exec();
       await WardModel.updateMany({}, { $set: { isActive: false } }, { session }).exec();
 
+      const existingCountyIds = new Map(countiesBefore.map((row) => [
+        String(record(row).code), String(record(row)._id),
+      ]));
       const countyIds = new Map<string, string>();
-      for (const feature of countyFeatures) {
+      const countyOperations = countyFeatures.map((feature) => {
         const properties = featureProperties(feature);
         const code = requiredString(properties.code, "county code");
-        const row = await CountyModel.findOneAndUpdate({ code }, {
-          $set: { name: requiredString(properties.name, "county name"), geometry: feature.geometry, ancestors: [], sourceName: manifest.sourceName, sourceVersion: manifest.sourceVersion, importedAt: new Date(), isActive: true },
-          $setOnInsert: { _id: randomUUID() },
-        }, { upsert: true, new: true, session }).lean().exec();
-        if (!row) throw new Error("County import did not return a stored record.");
-        countyIds.set(code, String(record(row)._id));
-      }
+        const countyId = existingCountyIds.get(code) ?? randomUUID();
+        const importedAt = new Date();
+        countyIds.set(code, countyId);
+        return {
+          updateOne: {
+            filter: { code },
+            update: {
+              $set: {
+                name: requiredString(properties.name, "county name"), geometry: feature.geometry,
+                ancestors: [], sourceName: manifest.sourceName, sourceVersion: manifest.sourceVersion,
+                importedAt, isActive: true,
+              },
+              $setOnInsert: { _id: countyId },
+            },
+            upsert: true,
+          },
+        };
+      });
+      await CountyModel.bulkWrite(countyOperations, { session, ordered: true });
 
+      const existingSubCountyIds = new Map(subCountiesBefore.map((row) => [
+        String(record(row).parentId) + ":" + String(record(row).code), String(record(row)._id),
+      ]));
       const subCountyIds = new Map<string, string>();
-      for (const feature of subCountyFeatures) {
+      const subCountyOperations = subCountyFeatures.map((feature) => {
         const properties = featureProperties(feature);
         const countyCode = requiredString(properties.countyCode, "sub-county countyCode");
         const countyId = countyIds.get(countyCode);
         if (!countyId) throw new Error("Sub-county references a county that was not imported.");
         const code = requiredString(properties.code, "sub-county code");
-        const row = await SubCountyModel.findOneAndUpdate({ parentId: countyId, code }, {
-          $set: { name: requiredString(properties.name, "sub-county name"), parentId: countyId, ancestors: [countyId], geometry: feature.geometry, sourceName: manifest.sourceName, sourceVersion: manifest.sourceVersion, importedAt: new Date(), isActive: true },
-          $setOnInsert: { _id: randomUUID() },
-        }, { upsert: true, new: true, session }).lean().exec();
-        if (!row) throw new Error("Sub-county import did not return a stored record.");
-        subCountyIds.set(countyCode + ":" + code, String(record(row)._id));
-      }
+        const key = countyCode + ":" + code;
+        const subCountyId = existingSubCountyIds.get(countyId + ":" + code) ?? randomUUID();
+        const importedAt = new Date();
+        subCountyIds.set(key, subCountyId);
+        return {
+          updateOne: {
+            filter: { parentId: countyId, code },
+            update: {
+              $set: {
+                name: requiredString(properties.name, "sub-county name"), parentId: countyId,
+                ancestors: [countyId], geometry: feature.geometry, sourceName: manifest.sourceName,
+                sourceVersion: manifest.sourceVersion, importedAt, isActive: true,
+              },
+              $setOnInsert: { _id: subCountyId },
+            },
+            upsert: true,
+          },
+        };
+      });
+      await SubCountyModel.bulkWrite(subCountyOperations, { session, ordered: true });
 
-      for (const feature of wardFeatures) {
+      const wardOperations = wardFeatures.map((feature) => {
         const properties = featureProperties(feature);
         const countyCode = requiredString(properties.countyCode, "ward countyCode");
         const subCountyCode = requiredString(properties.subCountyCode, "ward subCountyCode");
@@ -167,11 +198,24 @@ async function main(): Promise<void> {
         const countyId = countyIds.get(countyCode);
         if (!subCountyId || !countyId) throw new Error("Ward references a parent that was not imported.");
         const code = requiredString(properties.code, "ward code");
-        await WardModel.findOneAndUpdate({ parentId: subCountyId, code }, {
-          $set: { name: requiredString(properties.name, "ward name"), parentId: subCountyId, ancestors: [countyId, subCountyId], geometry: feature.geometry, sourceName: manifest.sourceName, sourceVersion: manifest.sourceVersion, importedAt: new Date(), isActive: true },
-          $setOnInsert: { _id: randomUUID() },
-        }, { upsert: true, new: true, session }).lean().exec();
-      }
+        const importedAt = new Date();
+        return {
+          updateOne: {
+            filter: { parentId: subCountyId, code },
+            update: {
+              $set: {
+                name: requiredString(properties.name, "ward name"), parentId: subCountyId,
+                ancestors: [countyId, subCountyId], geometry: feature.geometry,
+                sourceName: manifest.sourceName, sourceVersion: manifest.sourceVersion,
+                importedAt, isActive: true,
+              },
+              $setOnInsert: { _id: randomUUID() },
+            },
+            upsert: true,
+          },
+        };
+      });
+      await WardModel.bulkWrite(wardOperations, { session, ordered: true });
 
       for (const raw of existingSchools) {
         const school = record(raw);
@@ -193,7 +237,7 @@ async function main(): Promise<void> {
           countyCount: countyFeatures.length, subCountyCount: subCountyFeatures.length, wardCount: wardFeatures.length,
           importedBy: actorId, importedAt: new Date(),
         },
-      }, { upsert: true, new: true, session }).lean().exec();
+      }, { upsert: true, returnDocument: "after", session }).lean().exec();
       if (!imported) throw new Error("Could not record geography import metadata.");
       const importId = String(record(imported)._id);
       await AuditLogModel.create([{

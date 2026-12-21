@@ -25,6 +25,8 @@ export const SchoolProfileIngestionSchema = IdempotentInputSchema.extend({
   schoolName: z.string().trim().min(2).max(240),
   physicalAddress: z.string().trim().min(1).max(1000).nullable(),
   locality: z.string().trim().max(160).nullable(),
+  schoolLevel: z.enum(["PRIMARY", "SECONDARY"]).optional(),
+  instructionMode: z.enum(["DAY", "BOARDING", "MIXED"]).optional(),
   latitude: z.number().finite().min(-90).max(90).nullable(),
   longitude: z.number().finite().min(-180).max(180).nullable(),
   reportedAt: z.string().datetime({ offset: true }),

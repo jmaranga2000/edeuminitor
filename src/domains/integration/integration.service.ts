@@ -56,7 +56,7 @@ type IntegrationRow = {
   approvalStatus: string;
   systemCode: string;
   schoolName: string;
-  schoolScope: { countyId: string; subCountyId: string; wardId: string };
+  schoolScope: { countyId: string | null; subCountyId: string | null; wardId: string | null };
 };
 const ALLOWED_SCOPES = new Set(["school.profile.write", "attendance.write", "enrollment.write", "staff.write", "finance.write", "finance.transactions.write"]);
 
@@ -74,10 +74,8 @@ function integrationRow(value: unknown, school: SchoolRow): IntegrationRow | nul
   const id = stringField(integration, "_id");
   const clientId = stringField(integration, "clientId");
   const credentialHash = stringField(integration, "credentialHash");
-  const schoolScope = school.countyId && school.subCountyId && school.wardId
-    ? { countyId: school.countyId, subCountyId: school.subCountyId, wardId: school.wardId }
-    : null;
-  if (!id || !clientId || !credentialHash || !schoolScope) return null;
+  const schoolScope = { countyId: school.countyId, subCountyId: school.subCountyId, wardId: school.wardId };
+  if (!id || !clientId || !credentialHash) return null;
   return {
     id, clientId, credentialHash, credentialKeyId: stringField(integration, "credentialKeyId"),
     status: String(integration.status ?? ""), scopes: Array.isArray(integration.scopes) ? integration.scopes.filter((x): x is string => typeof x === "string") : [],
@@ -148,13 +146,22 @@ export class IntegrationService {
     const valid = client
       ? await verifySecret(credentials.clientSecret, client.credentialHash)
       : await verifySecret(credentials.clientSecret, await hashIntegrationSecret(randomBytes(32).toString("base64url")));
-    if (!school || !client || !valid || client.status !== "ACTIVE" || client.schoolStatus !== "ACTIVE" || client.approvalStatus !== "APPROVED") {
+    const pendingProfileOnly = Boolean(school && client && client.status === "PENDING_APPROVAL" &&
+      client.systemCode === "EDUCBE" && client.schoolStatus === "PENDING_VERIFICATION" &&
+      ["DRAFT", "REJECTED"].includes(client.approvalStatus) && client.scopes.includes("school.profile.write"));
+    if (!school || !client || !valid || (!pendingProfileOnly &&
+      (client.status !== "ACTIVE" || client.schoolStatus !== "ACTIVE" || client.approvalStatus !== "APPROVED"))) {
       await this.audit(null, credentials.clientId || null, "integration.client_credentials", "school_integration", null, "DENIED", { reason: "invalid_client_or_inactive" }, requestIp, "");
       throw new UnauthorizedException("invalid_client");
     }
-    const requestedScopes = scopeText ? [...new Set(scopeText.split(/\s+/).filter(Boolean))] : client.scopes;
+    const requestedScopes = pendingProfileOnly
+      ? (scopeText ? [...new Set(scopeText.split(/\s+/).filter(Boolean))] : ["school.profile.write"])
+      : (scopeText ? [...new Set(scopeText.split(/\s+/).filter(Boolean))] : client.scopes);
     if (!requestedScopes.length || requestedScopes.some((scope) => !ALLOWED_SCOPES.has(scope) || !client.scopes.includes(scope))) {
       throw new BadRequestException("invalid_scope");
+    }
+    if (pendingProfileOnly && requestedScopes.some((scope) => scope !== "school.profile.write")) {
+      throw new UnauthorizedException("invalid_client");
     }
     const issuer = process.env.M2M_TOKEN_ISSUER?.trim() || "edumonitor-integration-service";
     const token = await new SignJWT({

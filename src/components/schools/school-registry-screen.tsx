@@ -95,6 +95,7 @@ export function SchoolRegistryScreen() {
   const [selectedCounty, setSelectedCounty] = useState("");
   const [selectedSubCounty, setSelectedSubCounty] = useState("");
   const [selectedWard, setSelectedWard] = useState("");
+  const [eduCbeKeyPresent, setEduCbeKeyPresent] = useState(false);
   const [formMessage, setFormMessage] = useState("");
   const requestSequence = useRef(0);
   const selectedWardRecord = wards.find((area) => area.id === selectedWard);
@@ -260,24 +261,23 @@ export function SchoolRegistryScreen() {
     const latitudeText = String(data.get("latitude") ?? "").trim();
     const longitudeText = String(data.get("longitude") ?? "").trim();
     const registrationNumber = String(data.get("registrationNumber") ?? "").trim();
+    const eduCbeApiKey = String(data.get("eduCbeApiKey") ?? "").trim();
     const candidate = {
       name: String(data.get("name") ?? ""),
       officialCode: editingRecord
         ? String(data.get("officialCode") ?? "").trim() || null
         : String(data.get("officialCode") ?? "").trim() || undefined,
       ownership: String(data.get("ownership") ?? ""),
-      levels,
-      instructionMode: String(data.get("instructionMode") ?? ""),
-      countyId: String(data.get("countyId") ?? ""),
-      subCountyId: String(data.get("subCountyId") ?? ""),
-      wardId: String(data.get("wardId") ?? ""),
-      physicalAddress: String(data.get("physicalAddress") ?? ""),
+      levels: levels.length ? levels : undefined,
+      instructionMode: String(data.get("instructionMode") ?? "") || undefined,
+      countyId: String(data.get("countyId") ?? "") || undefined,
+      subCountyId: String(data.get("subCountyId") ?? "") || undefined,
+      wardId: String(data.get("wardId") ?? "") || undefined,
+      physicalAddress: String(data.get("physicalAddress") ?? "") || undefined,
       locality: String(data.get("locality") ?? "").trim() || undefined,
       latitude: latitudeText ? Number(latitudeText) : undefined,
       longitude: longitudeText ? Number(longitudeText) : undefined,
-      ...(String(data.get("eduCbeApiKey") ?? "").trim()
-        ? { eduCbeApiKey: String(data.get("eduCbeApiKey")).trim() }
-        : {}),
+      ...(eduCbeApiKey ? { eduCbeApiKey } : {}),
       identifiers: registrationNumber
         ? [{ issuer: "GOVERNMENT", identifierType: "REGISTRATION_NUMBER", identifierValue: registrationNumber }]
         : editingRecord ? undefined : [],
@@ -304,13 +304,14 @@ export function SchoolRegistryScreen() {
       if (!response.ok) throw new Error(responseMessage(body));
       formElement.reset();
       setLevels([]);
+      setEduCbeKeyPresent(false);
       setSelectedCounty("");
       setSelectedSubCounty("");
       setSelectedWard("");
       setEditingRecord(null);
       setModalOpen(false);
       await loadRecords();
-      toast({ tone: "success", title: wasEditing ? "School details saved" : "School draft created", description: wasEditing ? "The registry record has been updated." : "You can review the draft and submit it for approval." });
+      toast({ tone: "success", title: wasEditing ? "School details saved" : "School draft created", description: wasEditing ? "The registry record has been updated." : eduCbeApiKey ? "The scheduled EduCBE profile sync will complete the draft's address, level, operating mode, and GPS geography." : "Complete the required address, level, operating mode, and in-ward GPS details before submitting for review." });
     } catch (error: unknown) {
       setFormMessage(error instanceof Error ? error.message : "School registration failed.");
     } finally {
@@ -321,9 +322,10 @@ export function SchoolRegistryScreen() {
   function openEdit(record: SchoolRegistryRecord): void {
     setEditingRecord(record);
     setLevels(record.levels);
-    setSelectedCounty(record.countyId);
-    setSelectedSubCounty(record.subCountyId);
-    setSelectedWard(record.wardId);
+    setSelectedCounty(record.countyId ?? "");
+    setSelectedSubCounty(record.subCountyId ?? "");
+    setSelectedWard(record.wardId ?? "");
+    setEduCbeKeyPresent(false);
     setFormMessage("");
     setModalOpen(true);
   }
@@ -385,7 +387,7 @@ export function SchoolRegistryScreen() {
           <h1>School registry</h1>
           <p className="workspace-description">Register schools, verify their location, and track approval and integration status.</p>
         </div>
-        <button className="primary-button" type="button" disabled={!canManage} onClick={() => { setEditingRecord(null); setLevels([]); setSelectedCounty(""); setSelectedSubCounty(""); setSelectedWard(""); setFormMessage(""); setModalOpen(true); }}>
+        <button className="primary-button" type="button" disabled={!canManage} onClick={() => { setEditingRecord(null); setLevels([]); setSelectedCounty(""); setSelectedSubCounty(""); setSelectedWard(""); setEduCbeKeyPresent(false); setFormMessage(""); setModalOpen(true); }}>
           Register school
         </button>
       </header>
@@ -446,7 +448,7 @@ export function SchoolRegistryScreen() {
               {records.map((record) => (
                 <tr key={record.id}>
                   <td><strong>{record.name}</strong><span className="table-subtext">{record.officialCode ?? "No official code"} · {record.ownership.toLowerCase().replaceAll("_", " ")}</span></td>
-                  <td><span>{record.countyName ?? countyNames.get(record.countyId) ?? "County " + shortId(record.countyId)}</span><span className="table-subtext">{record.subCountyName ?? "Constituency " + shortId(record.subCountyId)} · {record.wardName ?? "Ward " + shortId(record.wardId)}</span></td>
+                  <td><span>{record.countyName ?? (record.countyId ? countyNames.get(record.countyId) ?? "County " + shortId(record.countyId) : "Geography pending")}</span><span className="table-subtext">{record.subCountyName ?? (record.subCountyId ? "Constituency " + shortId(record.subCountyId) : "Constituency pending")} · {record.wardName ?? (record.wardId ? "Ward " + shortId(record.wardId) : "Ward pending")}</span></td>
                   <td>{record.levels.map((level) => level.replaceAll("_", " ")).join(", ") || record.level}</td>
                   <td><span className={"status-pill status-" + record.approvalStatus.toLowerCase()}>{record.approvalStatus.replaceAll("_", " ")}</span>{record.approvalStatus === "REJECTED" && record.lastReviewReason && <span className="table-subtext">Reason: {record.lastReviewReason}</span>}</td>
                   <td><span className="status-pill status-neutral">{record.integrationStatus.replaceAll("_", " ")}</span></td>
@@ -495,14 +497,14 @@ export function SchoolRegistryScreen() {
                 <div><p className="eyebrow">{editingRecord ? "UPDATE REGISTRATION" : "NEW REGISTRATION"}</p><h2 id="school-dialog-title">{editingRecord ? "Edit school registration" : "Register a school"}</h2></div>
                 <button className="icon-button" type="button" aria-label="Close registration form" onClick={() => setModalOpen(false)}>×</button>
               </div>
-              <p className="dialog-help">{editingRecord ? "Update the rejected or draft record, then submit it for review again." : "Registration creates a draft. Submission and approval are separate audited steps. Enter the school's GPS coordinates from EduCBE settings for registry review; the approved integration will keep the profile and location in sync."}</p>
+              <p className="dialog-help">{editingRecord ? "Update the rejected or draft record, then submit it for review again. After the scheduled EduCBE profile sync, address, operating mode, level, and an in-ward GPS point are refreshed automatically; the GPS point selects the active county, constituency, and ward." : "Registration creates a draft. With an EduCBE API key, save the school name and ownership; the next scheduled profile sync fills address, operating mode, school level, GPS, and active county, constituency, and ward. Without a key, enter those details here. The draft cannot be submitted until the address and in-ward GPS are verified."}</p>
               <div className="form-grid">
                 <label>School name<input name="name" defaultValue={editingRecord?.name ?? ""} required minLength={2} maxLength={240} /></label>
                 <label>Government school code<input name="officialCode" defaultValue={editingRecord?.officialCode ?? ""} maxLength={40} /></label>
-                <label className="full-span">{editingRecord ? "EduCBE API key (optional: attach or replace)" : "EduCBE API key (optional)"}<input name="eduCbeApiKey" autoComplete="off" spellCheck={false} placeholder="Paste the one-time key from EduCBE Admin Settings" maxLength={128} /><small>EduMonitor binds this key to the school. It remains pending until the school registration is approved; leave blank to keep the current key.</small></label>
+                <label className="full-span">{editingRecord ? "EduCBE API key (optional: attach or replace)" : "EduCBE API key (optional)"}<input name="eduCbeApiKey" autoComplete="off" spellCheck={false} placeholder="Paste the one-time key from EduCBE Admin Settings" maxLength={128} onChange={(event) => setEduCbeKeyPresent(Boolean(event.target.value.trim()))} /><small>EduMonitor binds this key to the school. While the school is a draft, it is limited to profile sync; other scopes activate after approval. Leave blank to keep the current key.</small></label>
                 <label>Registration number<input name="registrationNumber" maxLength={120} />{editingRecord && <small>Leave blank to keep the current identifier.</small>}</label>
                 <label>Ownership<select name="ownership" defaultValue={editingRecord?.ownership ?? ""} required><option value="">Choose…</option><option value="PUBLIC">Public</option><option value="PRIVATE">Private</option><option value="COMMUNITY">Community</option><option value="FAITH_BASED">Faith based</option><option value="OTHER">Other</option></select></label>
-                <label>Instruction mode<select name="instructionMode" defaultValue={editingRecord?.instructionMode ?? ""} required><option value="">Choose…</option><option value="DAY">Day</option><option value="BOARDING">Boarding</option><option value="MIXED">Day and boarding</option><option value="NOT_RECORDED">Not recorded yet</option></select></label>
+                <label>Instruction mode<select name="instructionMode" defaultValue={editingRecord?.instructionMode === "NOT_RECORDED" ? "" : editingRecord?.instructionMode ?? ""} required={!eduCbeKeyPresent}><option value="">Choose…</option><option value="DAY">Day</option><option value="BOARDING">Boarding</option><option value="MIXED">Day and boarding</option><option value="NOT_RECORDED">Not recorded yet</option></select>{eduCbeKeyPresent && <small>EduCBE will provide this value in the scheduled profile sync.</small>}</label>
                 <fieldset className="level-fieldset"><legend>Education levels</legend>
                   {EDUCATION_LEVEL_OPTIONS.map(([value, label]) => (
                     <label className="checkbox-label" key={value}>
@@ -511,11 +513,11 @@ export function SchoolRegistryScreen() {
                     </label>
                   ))}
                 </fieldset>
-                <label>County<select name="countyId" required value={selectedCounty} onChange={(event) => { setSelectedCounty(event.target.value); setSelectedSubCounty(""); setSelectedWard(""); }}><option value="">Choose a county…</option>{counties.map((area) => <option value={area.id} key={area.id}>{area.name}</option>)}</select></label>
-                <label>Constituency / sub-county<select name="subCountyId" required value={selectedSubCounty} onChange={(event) => { setSelectedSubCounty(event.target.value); setSelectedWard(""); }} disabled={!selectedCounty}><option value="">Choose a constituency…</option>{subCounties.map((area) => <option value={area.id} key={area.id}>{area.name}</option>)}</select></label>
-                <label>Ward<select name="wardId" required value={selectedWard} onChange={(event) => setSelectedWard(event.target.value)} disabled={!selectedSubCounty}><option value="">Choose a ward…</option>{wards.map((area) => <option value={area.id} key={area.id}>{area.name}</option>)}</select></label>
+                <label>County<select name="countyId" required={!eduCbeKeyPresent} value={selectedCounty} onChange={(event) => { setSelectedCounty(event.target.value); setSelectedSubCounty(""); setSelectedWard(""); }}><option value="">{eduCbeKeyPresent ? "Filled from EduCBE GPS" : "Choose a county…"}</option>{counties.map((area) => <option value={area.id} key={area.id}>{area.name}</option>)}</select></label>
+                <label>Constituency / sub-county<select name="subCountyId" required={!eduCbeKeyPresent} value={selectedSubCounty} onChange={(event) => { setSelectedSubCounty(event.target.value); setSelectedWard(""); }} disabled={!selectedCounty}><option value="">{eduCbeKeyPresent ? "Filled from EduCBE GPS" : "Choose a constituency…"}</option>{subCounties.map((area) => <option value={area.id} key={area.id}>{area.name}</option>)}</select></label>
+                <label>Ward<select name="wardId" required={!eduCbeKeyPresent} value={selectedWard} onChange={(event) => setSelectedWard(event.target.value)} disabled={!selectedSubCounty}><option value="">{eduCbeKeyPresent ? "Filled from EduCBE GPS" : "Choose a ward…"}</option>{wards.map((area) => <option value={area.id} key={area.id}>{area.name}</option>)}</select></label>
                 <label>Locality<input name="locality" defaultValue={editingRecord?.locality ?? ""} maxLength={160} /></label>
-                <label className="full-span">Physical address<input name="physicalAddress" defaultValue={editingRecord?.physicalAddress ?? ""} required minLength={5} maxLength={1000} /></label>
+                <label className="full-span">Physical address<input name="physicalAddress" defaultValue={editingRecord?.physicalAddress ?? ""} required={!eduCbeKeyPresent} minLength={eduCbeKeyPresent ? undefined : 5} maxLength={1000} />{eduCbeKeyPresent && <small>EduCBE will send the school's address automatically.</small>}</label>
                 <label>Latitude<input name="latitude" defaultValue={editingRecord?.latitude ?? ""} type="number" step="any" min="-90" max="90" /></label>
                 <label>Longitude<input name="longitude" defaultValue={editingRecord?.longitude ?? ""} type="number" step="any" min="-180" max="180" /></label>
               </div>
