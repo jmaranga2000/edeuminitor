@@ -16,6 +16,7 @@ type Notice = { kind: "auth" | "error"; message: string } | null;
 type OneTimeSecret = { title: string; value: string; identifier: string | null } | null;
 
 const INTEGRATION_SCOPES = [
+  ["school.profile.write", "School profile and location"],
   ["attendance.write", "Attendance submissions"],
   ["enrollment.write", "Enrollment updates"],
   ["staff.write", "Staff updates"],

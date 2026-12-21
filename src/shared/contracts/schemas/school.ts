@@ -26,6 +26,7 @@ const IdentifierSchema = z.object({
 }).strict();
 
 export const CreateSchoolSchema = z.object({
+  eduCbeApiKey: z.string().trim().max(128).regex(/^edm1\.edm_[A-Za-z0-9_-]{24}\.[A-Za-z0-9_-]{43}$/).optional(),
   officialCode: z.string().trim().min(1).max(40).optional(),
   name: z.string().trim().min(2).max(240),
   ownership: SchoolOwnershipSchema,
@@ -51,6 +52,7 @@ export const CreateSchoolSchema = z.object({
 });
 
 export const UpdateSchoolSchema = z.object({
+  eduCbeApiKey: z.string().trim().max(128).regex(/^edm1\.edm_[A-Za-z0-9_-]{24}\.[A-Za-z0-9_-]{43}$/).optional(),
   officialCode: z.string().trim().min(1).max(40).nullable().optional(),
   name: z.string().trim().min(2).max(240).optional(),
   ownership: SchoolOwnershipSchema.optional(),

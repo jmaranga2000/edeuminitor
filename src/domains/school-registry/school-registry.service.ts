@@ -21,13 +21,17 @@ import {
   canManageSchoolLocation,
   schoolRecordScopeFilter,
   type GovernmentPrincipal,
+  type MachineIntegrationPrincipal,
 } from "../../shared/auth/index";
+import { hashIntegrationSecret } from "../integration/integration.service";
 import type {
   CreateSchoolInput,
+  SchoolProfileIngestion,
   SchoolListQuery,
   SchoolReviewDecision,
   UpdateSchoolInput,
 } from "../../shared/contracts/index";
+import { withIngestionReceipt } from "../../shared/database/ingestion";
 
 type DbRecord = Record<string, unknown>;
 type SchoolDocument = DbRecord & {
@@ -46,6 +50,7 @@ type SchoolDocument = DbRecord & {
   location?: { type: "Point"; coordinates: number[] } | null;
   physicalAddress?: string | null;
   locality?: string | null;
+  externalProfileUpdatedAt?: Date | null;
   instructionMode: string;
   registeredAt: Date;
   integrationSnapshot?: { status?: string; lastSuccessfulSyncAt?: Date | null };
@@ -100,6 +105,14 @@ export class SchoolRegistryService {
       throw new ForbiddenException("The school location is outside the actor's assigned geography.");
     }
 
+    const suppliedKey = input.eduCbeApiKey?.trim();
+    let integrationCredential: { clientId: string; credentialHash: string } | null = null;
+    if (suppliedKey) {
+      const match = /^edm1\.(edm_[A-Za-z0-9_-]{24})\.([A-Za-z0-9_-]{43})$/.exec(suppliedKey);
+      if (!match) throw new BadRequestException("EduCBE API key format is invalid.");
+      integrationCredential = { clientId: match[1]!, credentialHash: await hashIntegrationSecret(match[2]!) };
+    }
+
     try {
       const schoolId = randomUUID();
       await withMongoTransaction(async (session) => {
@@ -133,16 +146,97 @@ export class SchoolRegistryService {
           })),
         }], { session }))[0];
         if (!school) throw new Error("School registration insert returned no record.");
-        await this.writeAudit(session, actor, "school.registration.created", schoolId, { approvalStatus: "DRAFT" });
+        if (integrationCredential) {
+          await SchoolIntegrationModel.create([{
+            _id: randomUUID(),
+            schoolId,
+            schoolName: input.name,
+            schoolScope: { countyId: input.countyId, subCountyId: input.subCountyId, wardId: input.wardId },
+            schoolStatus: "PENDING_VERIFICATION",
+            approvalStatus: "DRAFT",
+            systemCode: "EDUCBE",
+            clientId: integrationCredential.clientId,
+            credentialHash: integrationCredential.credentialHash,
+            credentialKeyId: "edm-key-" + randomUUID(),
+            status: "PENDING_APPROVAL",
+            scopes: ["school.profile.write", "attendance.write", "enrollment.write", "staff.write", "finance.write", "finance.transactions.write"],
+          }], { session });
+        }
+        await this.writeAudit(session, actor, "school.registration.created", schoolId, {
+          approvalStatus: "DRAFT",
+          eduCbeIntegrationAttached: Boolean(integrationCredential),
+        });
         return schoolId;
       });
       return this.getById(schoolId, actor);
     } catch (error: unknown) {
       if (isDuplicateKey(error)) {
-        throw new ConflictException("A school with one of these registry identifiers already exists.");
+        throw new ConflictException("A school with one of these registry identifiers or integration client IDs already exists.");
       }
       throw error;
     }
+  }
+
+  async ingestSchoolProfile(input: SchoolProfileIngestion, principal: MachineIntegrationPrincipal) {
+    const claims = {
+      integrationId: principal.integrationId,
+      clientId: principal.clientId,
+      schoolId: principal.schoolId,
+      systemCode: principal.systemCode,
+      scopes: principal.scopes,
+    };
+    return withIngestionReceipt(
+      claims,
+      "school.profile.write",
+      "school.profile.v1",
+      input.idempotencyKey,
+      input,
+      async (session) => {
+        const raw = await SchoolModel.findOne({
+          _id: principal.schoolId,
+          status: "ACTIVE",
+          approvalStatus: "APPROVED",
+        }).session(session).lean().exec();
+        if (!raw) throw new ForbiddenException("The approved school record for this integration is unavailable.");
+        const school = raw as unknown as SchoolDocument;
+        const reportedAt = new Date(input.reportedAt);
+        const previousValue = school.externalProfileUpdatedAt;
+        const previousTime = previousValue instanceof Date
+          ? previousValue.getTime()
+          : previousValue ? new Date(String(previousValue)).getTime() : Number.NEGATIVE_INFINITY;
+        if (reportedAt.getTime() >= previousTime) {
+          const set: Record<string, unknown> = {
+            name: input.schoolName,
+            physicalAddress: input.physicalAddress,
+            locality: input.locality,
+            externalProfileUpdatedAt: reportedAt,
+          };
+          if (input.latitude !== null && input.longitude !== null) {
+            const coordinates = [input.longitude, input.latitude];
+            if (!await this.isLocationInsideWard(school.wardId, coordinates, session)) {
+              throw new BadRequestException("EduCBE school GPS coordinates are outside the approved ward boundary.");
+            }
+            set.location = { type: "Point", coordinates };
+          }
+          const update = await SchoolModel.updateOne(
+            { _id: school._id, status: "ACTIVE", approvalStatus: "APPROVED" },
+            { $set: set },
+            { session },
+          ).exec();
+          if (update.matchedCount !== 1) throw new ConflictException("The approved school changed while its EduCBE profile was syncing.");
+          await AuditLogModel.create([{
+            _id: randomUUID(),
+            actorUserId: "integration:" + principal.clientId,
+            action: "school.profile.synced",
+            resourceType: "school",
+            resourceId: school._id,
+            outcome: "SUCCESS",
+            details: { sourceSystem: principal.systemCode, sourceRecordId: input.sourceRecordId, reportedAt: input.reportedAt },
+          }], { session });
+        }
+        return { resourceType: "school", resourceId: principal.schoolId };
+      },
+    );
   }
 
   async list(query: SchoolListQuery, actor: GovernmentPrincipal): Promise<{
@@ -198,6 +292,14 @@ export class SchoolRegistryService {
   }
 
   async update(id: string, input: UpdateSchoolInput, actor: GovernmentPrincipal) {
+    const suppliedKey = input.eduCbeApiKey?.trim();
+    let integrationCredential: { clientId: string; credentialHash: string } | null = null;
+    if (suppliedKey) {
+      const match = /^edm1\.(edm_[A-Za-z0-9_-]{24})\.([A-Za-z0-9_-]{43})$/.exec(suppliedKey);
+      if (!match) throw new BadRequestException("EduCBE API key format is invalid.");
+      integrationCredential = { clientId: match[1]!, credentialHash: await hashIntegrationSecret(match[2]!) };
+    }
+
     try {
       await withMongoTransaction(async (session) => {
         const existing = await this.findScopedSchool(id, actor, session);
@@ -264,6 +366,27 @@ export class SchoolRegistryService {
             { session },
           ).exec();
           if (result.matchedCount !== 1) throw new ConflictException("School registration changed while it was being edited; reload and try again.");
+        }
+        if (integrationCredential) {
+          const integration = await SchoolIntegrationModel.findOne({ schoolId: id, systemCode: "EDUCBE" }).session(session).lean().exec();
+          const nextApprovalStatus = existing.approvalStatus === "REJECTED" ? "DRAFT" : existing.approvalStatus;
+          const integrationValues = {
+            schoolName: name,
+            schoolScope: location,
+            schoolStatus: existing.status,
+            approvalStatus: nextApprovalStatus,
+            systemCode: "EDUCBE",
+            clientId: integrationCredential.clientId,
+            credentialHash: integrationCredential.credentialHash,
+            credentialKeyId: "edm-key-" + randomUUID(),
+            status: "PENDING_APPROVAL",
+            scopes: ["school.profile.write", "attendance.write", "enrollment.write", "staff.write", "finance.write", "finance.transactions.write"],
+          };
+          if (integration) {
+            await SchoolIntegrationModel.updateOne({ _id: String(record(integration)._id) }, { $set: integrationValues }, { session }).exec();
+          } else {
+            await SchoolIntegrationModel.create([{ _id: randomUUID(), schoolId: id, ...integrationValues }], { session });
+          }
         }
         await this.writeAudit(session, actor, "school.registration.updated", id, { approvalStatus: existing.approvalStatus });
         return id;
@@ -339,6 +462,19 @@ export class SchoolRegistryService {
         approvedBy: nextStatus === "APPROVED" ? actor.userId : null,
       } }, { session }).exec();
       if (update.matchedCount !== 1) throw new ConflictException("School registration changed while it was under review.");
+      if (nextStatus === "APPROVED") {
+        await SchoolIntegrationModel.updateMany(
+          { schoolId: id, systemCode: "EDUCBE", status: "PENDING_APPROVAL" },
+          { $set: {
+            status: "ACTIVE",
+            schoolStatus: "ACTIVE",
+            approvalStatus: "APPROVED",
+            approvedBy: actor.userId,
+            approvedAt: now,
+          } },
+          { session },
+        ).exec();
+      }
       const action = nextStatus === "APPROVED" ? "APPROVED" : "REJECTED";
       const reviewId = await this.writeReview(session, id, actor, "PENDING_REVIEW", nextStatus, action, decision.reason);
       await enqueueMongoOutboxEvent(session, {

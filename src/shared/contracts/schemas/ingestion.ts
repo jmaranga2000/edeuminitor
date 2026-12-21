@@ -20,6 +20,24 @@ const IdempotentInputSchema = z.object({
   idempotencyKey: z.string().trim().min(1).max(200),
 }).strict();
 
+export const SchoolProfileIngestionSchema = IdempotentInputSchema.extend({
+  sourceRecordId: IdentifierSchema,
+  schoolName: z.string().trim().min(2).max(240),
+  physicalAddress: z.string().trim().min(1).max(1000).nullable(),
+  locality: z.string().trim().max(160).nullable(),
+  latitude: z.number().finite().min(-90).max(90).nullable(),
+  longitude: z.number().finite().min(-180).max(180).nullable(),
+  reportedAt: z.string().datetime({ offset: true }),
+}).strict().superRefine((value, context) => {
+  if ((value.latitude === null) !== (value.longitude === null)) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: [value.latitude === null ? "latitude" : "longitude"],
+      message: "Latitude and longitude must be supplied together.",
+    });
+  }
+});
+
 export const AttendanceIngestionSchema = IdempotentInputSchema.extend({
   academicYearId: IdentifierSchema,
   attendanceDate: DateOnlySchema,
@@ -158,6 +176,7 @@ export const FinanceSummaryIngestionSchema = IdempotentInputSchema.extend({
   }
 });
 
+export type SchoolProfileIngestion = z.infer<typeof SchoolProfileIngestionSchema>;
 export type AttendanceIngestion = z.infer<typeof AttendanceIngestionSchema>;
 export type StaffAttendanceIngestion = z.infer<typeof StaffAttendanceIngestionSchema>;
 export type EnrollmentIngestion = z.infer<typeof EnrollmentIngestionSchema>;

@@ -274,6 +274,9 @@ export function SchoolRegistryScreen() {
       locality: String(data.get("locality") ?? "").trim() || undefined,
       latitude: latitudeText ? Number(latitudeText) : undefined,
       longitude: longitudeText ? Number(longitudeText) : undefined,
+      ...(String(data.get("eduCbeApiKey") ?? "").trim()
+        ? { eduCbeApiKey: String(data.get("eduCbeApiKey")).trim() }
+        : {}),
       identifiers: registrationNumber
         ? [{ issuer: "GOVERNMENT", identifierType: "REGISTRATION_NUMBER", identifierValue: registrationNumber }]
         : editingRecord ? undefined : [],
@@ -491,10 +494,11 @@ export function SchoolRegistryScreen() {
                 <div><p className="eyebrow">{editingRecord ? "UPDATE REGISTRATION" : "NEW REGISTRATION"}</p><h2 id="school-dialog-title">{editingRecord ? "Edit school registration" : "Register a school"}</h2></div>
                 <button className="icon-button" type="button" aria-label="Close registration form" onClick={() => setModalOpen(false)}>×</button>
               </div>
-              <p className="dialog-help">{editingRecord ? "Update the rejected or draft record, then submit it for review again." : "Registration creates a draft. Submission and approval are separate audited steps."}</p>
+              <p className="dialog-help">{editingRecord ? "Update the rejected or draft record, then submit it for review again." : "Registration creates a draft. Submission and approval are separate audited steps. Enter the school's GPS coordinates from EduCBE settings for registry review; the approved integration will keep the profile and location in sync."}</p>
               <div className="form-grid">
                 <label>School name<input name="name" defaultValue={editingRecord?.name ?? ""} required minLength={2} maxLength={240} /></label>
                 <label>Government school code<input name="officialCode" defaultValue={editingRecord?.officialCode ?? ""} maxLength={40} /></label>
+                <label className="full-span">{editingRecord ? "EduCBE API key (optional: attach or replace)" : "EduCBE API key (optional)"}<input name="eduCbeApiKey" autoComplete="off" spellCheck={false} placeholder="Paste the one-time key from EduCBE Admin Settings" maxLength={128} /><small>EduMonitor binds this key to the school. It remains pending until the school registration is approved; leave blank to keep the current key.</small></label>
                 <label>Registration number<input name="registrationNumber" maxLength={120} />{editingRecord && <small>Leave blank to keep the current identifier.</small>}</label>
                 <label>Ownership<select name="ownership" defaultValue={editingRecord?.ownership ?? ""} required><option value="">Choose…</option><option value="PUBLIC">Public</option><option value="PRIVATE">Private</option><option value="COMMUNITY">Community</option><option value="FAITH_BASED">Faith based</option><option value="OTHER">Other</option></select></label>
                 <label>Instruction mode<select name="instructionMode" defaultValue={editingRecord?.instructionMode ?? ""} required><option value="">Choose…</option><option value="DAY">Day</option><option value="BOARDING">Boarding</option><option value="MIXED">Day and boarding</option><option value="NOT_RECORDED">Not recorded yet</option></select></label>

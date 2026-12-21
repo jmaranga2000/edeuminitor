@@ -5,6 +5,7 @@ type EventClaims = { integrationId: string; systemCode: string; schoolId: string
 type IngestionResource = { resourceType: string; resourceId: string };
 
 const EVENT_TYPES: Record<string, string> = {
+  "school.profile.v1": "school.profile.synced.v1",
   "attendance.students.v1": "attendance.recorded.v1",
   "attendance.staff.v1": "staff.attendance.recorded.v1",
   "enrollment.snapshot.v1": "enrollment.snapshot.submitted.v1",

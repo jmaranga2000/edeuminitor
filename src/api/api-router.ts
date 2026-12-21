@@ -11,6 +11,7 @@ import {
   FinanceTransactionIngestionSchema,
   GeoSchoolQuerySchema,
   MonitoringListQuerySchema,
+  SchoolProfileIngestionSchema,
   SchoolListQuerySchema,
   SchoolReviewDecisionSchema,
   StaffAttendanceIngestionSchema,
@@ -577,6 +578,15 @@ function routes(): ApiRoute[] {
         if (!parsed.success) throw new BadRequestException(parsed.error.flatten());
         if (!context.machinePrincipal) throw new BadRequestException("Verified integration context is missing.");
         return services.attendance.ingestStudentAttendance(parsed.data, context.machinePrincipal);
+      },
+    },
+    {
+      method: "POST", path: /^ingestion\/school-profile$/, public: true, machineScope: "school.profile.write", publishOutbox: true,
+      handle: async (context) => {
+        const parsed = SchoolProfileIngestionSchema.safeParse(await context.jsonBody());
+        if (!parsed.success) throw new BadRequestException(parsed.error.flatten());
+        if (!context.machinePrincipal) throw new BadRequestException("Verified integration context is missing.");
+        return services.schools.ingestSchoolProfile(parsed.data, context.machinePrincipal);
       },
     },
     {

@@ -74,6 +74,7 @@ const SchoolSchema: Schema = new Schema({
   },
   physicalAddress: { type: String, default: null },
   locality: { type: String, default: null },
+  externalProfileUpdatedAt: { type: Date, default: null },
   instructionMode: { type: String, required: true },
   registeredAt: { type: Date, default: Date.now },
   integrationSnapshot: {

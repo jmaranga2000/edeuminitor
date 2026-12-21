@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 export const IntegrationScopeSchema = z.enum([
+  "school.profile.write",
   "attendance.write",
   "enrollment.write",
   "staff.write",
@@ -11,7 +12,7 @@ export const IntegrationScopeSchema = z.enum([
 export const CreateIntegrationSchema = z.object({
   schoolId: z.string().uuid(),
   systemCode: z.string().trim().min(2).max(40).regex(/^[A-Z][A-Z0-9_]*$/),
-  scopes: z.array(IntegrationScopeSchema).min(1).max(5).refine((values) => new Set(values).size === values.length, "Scopes must be unique."),
+  scopes: z.array(IntegrationScopeSchema).min(1).max(6).refine((values) => new Set(values).size === values.length, "Scopes must be unique."),
 }).strict();
 
 export const CreateWebhookSchema = z.object({

@@ -58,7 +58,7 @@ type IntegrationRow = {
   schoolName: string;
   schoolScope: { countyId: string; subCountyId: string; wardId: string };
 };
-const ALLOWED_SCOPES = new Set(["attendance.write", "enrollment.write", "staff.write", "finance.write", "finance.transactions.write"]);
+const ALLOWED_SCOPES = new Set(["school.profile.write", "attendance.write", "enrollment.write", "staff.write", "finance.write", "finance.transactions.write"]);
 
 function digest(value: string): string { return createHash("sha256").update(value).digest("hex"); }
 function escapeRegex(value: string): string { return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
@@ -100,7 +100,7 @@ function deriveSecret(secret: string, salt: Buffer): Promise<Buffer> {
     scrypt(secret, salt, 64, (error, key) => error ? reject(error) : resolve(key as Buffer));
   });
 }
-async function passwordHash(secret: string): Promise<string> {
+export async function hashIntegrationSecret(secret: string): Promise<string> {
   const salt = randomBytes(16);
   const key = await deriveSecret(secret, salt);
   return "scrypt$" + salt.toString("base64url") + "$" + key.toString("base64url");
@@ -147,7 +147,7 @@ export class IntegrationService {
     const client = candidate && school ? integrationRow(raw, school) : null;
     const valid = client
       ? await verifySecret(credentials.clientSecret, client.credentialHash)
-      : await verifySecret(credentials.clientSecret, await passwordHash(randomBytes(32).toString("base64url")));
+      : await verifySecret(credentials.clientSecret, await hashIntegrationSecret(randomBytes(32).toString("base64url")));
     if (!school || !client || !valid || client.status !== "ACTIVE" || client.schoolStatus !== "ACTIVE" || client.approvalStatus !== "APPROVED") {
       await this.audit(null, credentials.clientId || null, "integration.client_credentials", "school_integration", null, "DENIED", { reason: "invalid_client_or_inactive" }, requestIp, "");
       throw new UnauthorizedException("invalid_client");
@@ -187,7 +187,7 @@ export class IntegrationService {
     const clientId = "edm_" + randomBytes(18).toString("base64url");
     const clientSecret = randomBytes(32).toString("base64url");
     const keyId = "cred_" + randomBytes(12).toString("base64url");
-    const credentialHash = await passwordHash(clientSecret);
+    const credentialHash = await hashIntegrationSecret(clientSecret);
     try {
       const integration = new SchoolIntegrationModel({
         _id: randomUUID(), schoolId: school.id, schoolName: school.name ?? "",
@@ -331,7 +331,7 @@ export class IntegrationService {
     if (integration.status === "REVOKED") throw new ConflictException("Revoked integrations cannot be rotated.");
     const secret = randomBytes(32).toString("base64url");
     const keyId = "cred_" + randomBytes(12).toString("base64url");
-    const hashed = await passwordHash(secret);
+    const hashed = await hashIntegrationSecret(secret);
     await withMongoTransaction(async (session) => {
       const updated = await SchoolIntegrationModel.updateOne({ _id: id, status: { $ne: "REVOKED" } }, {
         $set: { credentialHash: hashed, credentialKeyId: keyId },
