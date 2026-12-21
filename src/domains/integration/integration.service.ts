@@ -240,6 +240,7 @@ export class IntegrationService {
       if (!school) return [];
       return [{
         id: String(row._id), schoolId: school.id, schoolName: school.name ?? String(row.schoolName ?? ""),
+        schoolStatus: school.status, schoolApprovalStatus: school.approvalStatus,
         systemCode: String(row.systemCode), status: String(row.status), scopes: Array.isArray(row.scopes) ? row.scopes : [],
         lastAuthenticatedAt: row.lastAuthenticatedAt ?? null, lastHealthCheckedAt: row.lastHealthCheckedAt ?? null,
         healthStatus: String(row.healthStatus ?? "UNKNOWN"), healthErrorSummary: row.healthErrorSummary ?? null, createdAt: row.createdAt,
@@ -312,10 +313,16 @@ export class IntegrationService {
     const actor = ensurePrincipal(actorValue);
     const integration = await this.getScopedIntegration(id, actor);
     const school = await this.loadSchool(integration.schoolId);
-    if (!school || school.status !== "ACTIVE" || school.approvalStatus !== "APPROVED") throw new ConflictException("The school is no longer approved and active.");
+    if (!school) throw new NotFoundException("The linked school was not found.");
+    if (school.status !== "ACTIVE" || school.approvalStatus !== "APPROVED") {
+      throw new ConflictException("Approve the school in the school registry first. Its integration will activate after the school is approved.");
+    }
     const result = await SchoolIntegrationModel.updateOne(
       { _id: id, status: "PENDING_APPROVAL" },
-      { $set: { status: "ACTIVE", approvedBy: actor.userId, approvedAt: new Date() } },
+      { $set: {
+        status: "ACTIVE", schoolStatus: "ACTIVE", approvalStatus: "APPROVED",
+        approvedBy: actor.userId, approvedAt: new Date(),
+      } },
     ).exec();
     if (result.matchedCount === 0) throw new ConflictException("Only pending integrations can be approved.");
     await this.audit(actor.userId, null, "integration.approve", "school_integration", id, "SUCCESS", { schoolId: integration.schoolId }, metadata.sourceIp, metadata.userAgent);

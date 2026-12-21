@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SchoolApprovalStatusSchema, SchoolOperationalStatusSchema } from "./school";
 
 export const IntegrationScopeSchema = z.enum([
   "school.profile.write",
@@ -39,6 +40,8 @@ export const IntegrationDashboardItemSchema = z.object({
   id: z.string().uuid(),
   schoolId: z.string().uuid(),
   schoolName: z.string(),
+  schoolStatus: SchoolOperationalStatusSchema,
+  schoolApprovalStatus: SchoolApprovalStatusSchema,
   systemCode: z.string(),
   status: IntegrationStatusSchema,
   scopes: z.array(IntegrationScopeSchema),

@@ -318,6 +318,7 @@ export function IntegrationManagementScreen() {
                   <td>
                     <strong>{integration.schoolName}</strong>
                     <span className="table-subtext">{integration.systemCode} · {integration.id}</span>
+                    <span className="table-subtext">School: {integration.schoolApprovalStatus.replaceAll("_", " ")} · {integration.schoolStatus.replaceAll("_", " ")}</span>
                     <span className={statusClass(integration.status)}>{integration.status.replaceAll("_", " ")}</span>
                   </td>
                   <td>{integration.scopes.map((scope) => <span className="scope-chip" key={scope}>{scope}</span>)}</td>
@@ -331,8 +332,11 @@ export function IntegrationManagementScreen() {
                   </td>
                   <td>
                     {canManage && <div className="integration-actions">
-                      {integration.status === "PENDING_APPROVAL" && (
+                      {integration.status === "PENDING_APPROVAL" && integration.schoolStatus === "ACTIVE" && integration.schoolApprovalStatus === "APPROVED" && (
                         <button className="primary-button" type="button" disabled={busyId !== null} onClick={() => void runAction("/api/v1/admin/integrations/" + integration.id + "/approve", "Approval", undefined, integration.id)}>Approve</button>
+                      )}
+                      {integration.status === "PENDING_APPROVAL" && (integration.schoolStatus !== "ACTIVE" || integration.schoolApprovalStatus !== "APPROVED") && (
+                        <span className="table-subtext" role="status">Waiting for school registry approval</span>
                       )}
                       {integration.status !== "REVOKED" && (
                         <button className="secondary-button" type="button" disabled={busyId !== null} onClick={() => void runAction("/api/v1/admin/integrations/" + integration.id + "/rotate", "Credential rotation", undefined, integration.id)}>Rotate credential</button>
