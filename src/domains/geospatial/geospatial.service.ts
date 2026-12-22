@@ -6,6 +6,7 @@ import {
   EnrollmentSnapshotModel,
   FinanceSummaryModel,
   SchoolModel,
+  SchoolIntegrationModel,
   SubCountyModel,
   WardModel,
   geographyScopeMongoFilter,
@@ -33,6 +34,18 @@ function record(value: unknown): DbRecord {
 
 function combine(filters: Record<string, unknown>[]): Record<string, unknown> {
   return filters.length === 1 ? filters[0]! : { $and: filters };
+}
+
+function integrationScopeMongoFilter(scopes: GovernmentPrincipal["geographyScopes"]): Record<string, unknown> {
+  if (scopes.some((scope) => scope.level === "NATIONAL")) return {};
+  const clauses = scopes.flatMap((scope): Record<string, unknown>[] => {
+    if (scope.level === "COUNTY") return [{ "schoolScope.countyId": scope.countyId }];
+    if (scope.level === "SUB_COUNTY") return [{ "schoolScope.subCountyId": scope.subCountyId }];
+    if (scope.level === "WARD") return [{ "schoolScope.wardId": scope.wardId }];
+    if (scope.level === "SCHOOL") return [{ schoolId: scope.schoolId }];
+    return [];
+  });
+  return clauses.length ? { $or: clauses } : { _id: { $exists: false } };
 }
 
 function numeric(value: unknown): number {
@@ -125,36 +138,50 @@ export class GeospatialService {
       { [areaField]: id, status: "ACTIVE", approvalStatus: "APPROVED" },
     ]);
 
+    let schoolIds: string[] = [];
+    if (canReadSchools || canReadEnrollment || canReadFinance) {
+      const integrationFilter = combine([
+        integrationScopeMongoFilter(actor.geographyScopes),
+        { [`schoolScope.${areaField}`]: id, status: "ACTIVE", schoolStatus: "ACTIVE", approvalStatus: "APPROVED" },
+      ]);
+      const [directSchoolIds, linkedSchoolIds] = await Promise.all([
+        SchoolModel.distinct("_id", schoolFilter).exec(),
+        SchoolIntegrationModel.distinct("schoolId", integrationFilter).exec(),
+      ]);
+      const activeLinkedSchoolIds = linkedSchoolIds.length
+        ? await SchoolModel.distinct("_id", {
+            _id: { $in: linkedSchoolIds.map(String) }, status: "ACTIVE", approvalStatus: "APPROVED",
+          }).exec()
+        : [];
+      schoolIds = [...new Set([...directSchoolIds, ...activeLinkedSchoolIds].map(String))];
+    }
+
     let schoolStatistics: {
       total: number;
       byInstructionMode: Record<string, number>;
       byLevel: Record<string, number>;
     } | null = null;
-    let schoolIds: string[] = [];
     if (canReadSchools) {
-      const [facetRows, scopedSchoolIds] = await Promise.all([
-        SchoolModel.aggregate([
-          { $match: schoolFilter },
-          { $facet: {
-            total: [{ $count: "count" }],
-            modes: [{ $group: { _id: { $ifNull: ["$instructionMode", "NOT_RECORDED"] }, count: { $sum: 1 } } }],
-            levels: [
-              { $project: { levels: { $cond: [
-                { $isArray: "$levels" },
-                { $cond: [
-                  { $gt: [{ $size: "$levels" }, 0] },
-                  "$levels",
-                  { $cond: [{ $ne: ["$level", null] }, ["$level"], []] },
-                ] },
+      const facetRows = await SchoolModel.aggregate([
+        { $match: { _id: { $in: schoolIds } } },
+        { $facet: {
+          total: [{ $count: "count" }],
+          modes: [{ $group: { _id: { $ifNull: ["$instructionMode", "NOT_RECORDED"] }, count: { $sum: 1 } } }],
+          levels: [
+            { $project: { levels: { $cond: [
+              { $isArray: "$levels" },
+              { $cond: [
+                { $gt: [{ $size: "$levels" }, 0] },
+                "$levels",
                 { $cond: [{ $ne: ["$level", null] }, ["$level"], []] },
-              ] } } },
-              { $unwind: "$levels" },
-              { $group: { _id: "$levels", count: { $sum: 1 } } },
-            ],
-          } },
-        ]).exec(),
-        SchoolModel.distinct("_id", schoolFilter).exec(),
-      ]);
+              ] },
+              { $cond: [{ $ne: ["$level", null] }, ["$level"], []] },
+            ] } } },
+            { $unwind: "$levels" },
+            { $group: { _id: "$levels", count: { $sum: 1 } } },
+          ],
+        } },
+      ]).exec();
       const facets = record(facetRows[0]);
       const modes = Array.isArray(facets.modes) ? facets.modes.map(record) : [];
       const levels = Array.isArray(facets.levels) ? facets.levels.map(record) : [];
@@ -166,10 +193,6 @@ export class GeospatialService {
       for (const item of levels) levelCounts[String(item._id)] = numeric(item.count);
       const totalRows = Array.isArray(facets.total) ? facets.total.map(record) : [];
       schoolStatistics = { total: numeric(totalRows[0]?.count), byInstructionMode: modeCounts, byLevel: levelCounts };
-      schoolIds = scopedSchoolIds.map(String);
-    }
-    if (!canReadSchools && (canReadEnrollment || canReadFinance)) {
-      schoolIds = (await SchoolModel.distinct("_id", schoolFilter).exec()).map(String);
     }
 
     let studentStatistics: {
