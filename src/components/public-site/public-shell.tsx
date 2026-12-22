@@ -1,6 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowUpRight, BookOpenCheck } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import { PwaInstallButton } from "@/components/pwa/pwa-components";
 import { PublicMobileNav } from "@/components/public-site/mobile-nav";
 
@@ -35,18 +35,47 @@ export function PublicFooter() {
   const phone = process.env.PUBLIC_CONTACT_PHONE?.trim();
   return (
     <footer className="public-footer">
-      <div className="public-footer-main">
-        <div className="public-footer-brand">
-          <span className="public-brand-icon public-gov-mark" aria-hidden="true"><BookOpenCheck size={20} /></span>
-          <div><strong>EduMonitor · Ministry of Education</strong><p>Government education monitoring and reporting for planning and oversight.</p></div>
+      <div className="public-footer-inner">
+        <div className="public-footer-main">
+          <section className="public-footer-brand" aria-label="About EduMonitor">
+            <Link className="public-footer-logo" href="/" aria-label="Ministry of Education EduMonitor home">
+              <Image src="/education.png" alt="Ministry of Education, Republic of Kenya" width={510} height={103} />
+            </Link>
+            <p>Kenya’s national education monitoring and reporting platform, supporting planning and oversight across the education sector.</p>
+            <span className="public-footer-service"><i aria-hidden="true" /> Government of Kenya · Ministry of Education</span>
+          </section>
+          <nav className="public-footer-column" aria-label="Platform links">
+            <h2>Platform</h2>
+            <Link href="/about">About EduMonitor</Link>
+            <Link href="/schools/register">School registration</Link>
+            <Link href="/schools/integration-guide">Integration guide</Link>
+          </nav>
+          <nav className="public-footer-column" aria-label="Developer resources">
+            <h2>Resources</h2>
+            <Link href="/developers">Developer centre</Link>
+            <Link href="/developers/api">API reference</Link>
+            <Link href="/help">Help centre</Link>
+          </nav>
+          <nav className="public-footer-column" aria-label="Account links">
+            <h2>Account access</h2>
+            <Link href="/login">Government portal sign in</Link>
+            <Link href="/developers/login">Developer sign in</Link>
+            <Link href="/developers/signup">Create developer account</Link>
+          </nav>
+          <section className="public-footer-column public-footer-contact" aria-label="Contact and support">
+            <h2>Contact &amp; support</h2>
+            <p>For access or integration assistance, contact the platform support team.</p>
+            {email && <a href={`mailto:${email}`}>{email}</a>}
+            {phone && <a href={`tel:${phone.replace(/\s+/g, "")}`}>{phone}</a>}
+            {!email && !phone && <Link href="/help">Send a support request</Link>}
+          </section>
         </div>
-        <div className="public-footer-links">
-          <div><strong>Platform</strong><Link href="/about">About EduMonitor</Link><Link href="/schools/register">School registration</Link><Link href="/schools/integration-guide">Integrations</Link></div>
-          <div><strong>Resources</strong><Link href="/developers">Developers</Link><Link href="/developers/api">API reference</Link><Link href="/help">Help centre</Link></div>
-          {(email || phone) && <div><strong>Contact</strong>{email && <a href={`mailto:${email}`}>{email}</a>}{phone && <a href={`tel:${phone.replace(/\s+/g, "")}`}>{phone}</a>}</div>}
+        <div className="public-footer-bottom">
+          <span>© {new Date().getFullYear()} EduMonitor Kenya</span>
+          <span>Ministry of Education · Republic of Kenya</span>
+          <span className="public-footer-bottom-note">National education monitoring and reporting</span>
         </div>
       </div>
-      <div className="public-footer-bottom"><span>© {new Date().getFullYear()} EduMonitor Kenya</span><span>Public education monitoring and reporting</span></div>
     </footer>
   );
 }
