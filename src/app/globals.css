@@ -539,6 +539,10 @@ h1, h2, h3 { color: #14213a; letter-spacing: -.025em; }
 .public-desktop-nav a:hover, .public-footer a:hover { color: #2454cc; }
 .public-login-link { display: inline-flex; min-height: 2.55rem; align-items: center; gap: .4rem; padding: .55rem .85rem; border: 1px solid #d4deec; border-radius: .72rem; background: #fff; color: #244a9d; font-size: .75rem; font-weight: 800; text-decoration: none; white-space: nowrap; }
 .public-login-link:hover { border-color: #b5c8ed; background: #f4f7ff; }
+.public-header-actions { display: flex; align-items: center; gap: .55rem; }
+.pwa-install-button { display: inline-flex; min-height: 2.55rem; align-items: center; justify-content: center; gap: .4rem; padding: .55rem .78rem; border: 1px solid #c8d9eb; border-radius: .72rem; background: #edf6fc; color: #0b4f7f; font: inherit; font-size: .73rem; font-weight: 800; white-space: nowrap; cursor: pointer; }
+.pwa-install-button:hover { border-color: #91b8d5; background: #e2f0f9; }
+.pwa-install-button:focus-visible { outline: 3px solid #79bde7; outline-offset: 2px; }
 .public-mobile-nav { display: none; position: relative; }
 .public-mobile-nav summary { display: grid; width: 2.65rem; height: 2.65rem; align-content: center; justify-items: center; gap: 4px; border: 1px solid #d8e1ee; border-radius: .75rem; background: #fff; cursor: pointer; list-style: none; }
 .public-mobile-nav summary::-webkit-details-marker { display: none; }
@@ -815,7 +819,7 @@ h1, h2, h3 { color: #14213a; letter-spacing: -.025em; }
   .public-government-bar { min-height: 1.85rem; padding-inline: .9rem; }
   .public-government-bar > div { gap: .38rem; font-size: .54rem; }
   .public-government-service { display: none; }
-  .public-desktop-nav, .public-header-inner > .public-login-link { display: none; }
+  .public-desktop-nav, .public-header-actions .public-login-link { display: none; }
   .public-mobile-nav { display: block; }
   .public-brand small { display: none; }
   .public-page { width: min(100% - 1.8rem, 1190px); padding-top: 2.4rem; }

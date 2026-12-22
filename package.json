@@ -13,6 +13,7 @@
     "build": "npm run typecheck && next build",
     "start": "next start -p 3000",
     "typecheck": "tsc --noEmit --pretty false -p tsconfig.json",
+    "pwa:icons": "node scripts/generate-pwa-icons.mjs",
     "test": "tsx --test src/shared/contracts/schemas/school.test.ts src/shared/contracts/schemas/monitoring.test.ts src/shared/contracts/schemas/integration.test.ts src/shared/contracts/schemas/ingestion.test.ts src/shared/contracts/schemas/public-site.test.ts src/shared/database/ingestion-events.test.ts src/shared/auth/principal.test.ts src/shared/geo/validate-dataset.test.ts src/shared/messaging/event-utils.test.ts",
     "db:migrate": "tsx src/shared/database/migrate.ts",
     "infra:up": "docker compose -f infrastructure/docker/compose.yaml up -d",
