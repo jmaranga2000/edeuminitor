@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, BarChart3, BookOpen, Building2, Landmark, MapPinned, ShieldCheck, UsersRound } from "lucide-react";
+import Image from "next/image";
+import { ArrowRight, BarChart3, BookOpen, Building2, MapPinned, ShieldCheck, UsersRound } from "lucide-react";
 import { PublicEyebrow } from "@/components/public-site/public-shell";
 
 export const metadata: Metadata = {
@@ -31,7 +32,7 @@ export default function PublicHomePage() {
         <div className="public-hero-visual" aria-label="Illustration of education reporting across counties">
           <div className="public-visual-orbit public-orbit-one" /><div className="public-visual-orbit public-orbit-two" />
           <div className="public-visual-map"><MapPinned size={26} /><span>Kenya</span><small>Ministry education monitoring</small></div>
-          <div className="public-visual-ministry"><Landmark size={16} /><span>Ministry of Education</span><small>Republic of Kenya</small></div>
+          <div className="public-visual-ministry"><Image className="public-visual-ministry-logo" src="/education.png" alt="Ministry of Education, Republic of Kenya" width={510} height={103} /></div>
           <div className="public-visual-card public-visual-card-top"><span className="public-visual-dot" />School registry<small>Reviewed school information</small></div>
           <div className="public-visual-card public-visual-card-bottom"><span className="public-visual-bars"><i /><i /><i /><i /></span>Monitoring view<small>Attendance · learners · finance</small></div>
           <div className="public-visual-pin pin-a" /><div className="public-visual-pin pin-b" /><div className="public-visual-pin pin-c" />
