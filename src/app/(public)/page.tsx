@@ -31,7 +31,7 @@ export default function PublicHomePage() {
         </div>
         <div className="public-hero-visual" aria-label="Illustration of education reporting across counties">
           <div className="public-visual-orbit public-orbit-one" /><div className="public-visual-orbit public-orbit-two" />
-          <div className="public-visual-map"><MapPinned size={26} /><span>Kenya</span><small>Ministry education monitoring</small></div>
+          <div className="public-visual-emblem"><Image className="public-visual-emblem-image" src="/arm.png" alt="Coat of arms of Kenya" width={204} height={192} /></div>
           <div className="public-visual-ministry"><Image className="public-visual-ministry-logo" src="/education.png" alt="Ministry of Education, Republic of Kenya" width={510} height={103} /></div>
           <div className="public-visual-card public-visual-card-top"><span className="public-visual-dot" />School registry<small>Reviewed school information</small></div>
           <div className="public-visual-card public-visual-card-bottom"><span className="public-visual-bars"><i /><i /><i /><i /></span>Monitoring view<small>Attendance · learners · finance</small></div>
