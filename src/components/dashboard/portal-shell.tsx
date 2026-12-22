@@ -23,7 +23,7 @@ import {
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { ToastProvider } from "@/components/ui/toast";
 
-export type PortalNavigationIcon = "dashboard" | "schools" | "geography" | "county" | "subcounty" | "attendance" | "enrollment" | "staff" | "finance" | "analytics" | "integrations" | "administration";
+export type PortalNavigationIcon = "dashboard" | "schools" | "geography" | "county" | "subcounty" | "attendance" | "students" | "enrollment" | "staff" | "finance" | "performance" | "analytics" | "integrations" | "administration";
 export type PortalNavigationItem = { href: string; label: string; icon: PortalNavigationIcon; section: string };
 
 const ICONS: Record<PortalNavigationIcon, LucideIcon> = {
@@ -33,9 +33,11 @@ const ICONS: Record<PortalNavigationIcon, LucideIcon> = {
   county: MapPin,
   subcounty: Building2,
   attendance: Users,
+  students: GraduationCap,
   enrollment: GraduationCap,
   staff: Users,
   finance: Wallet,
+  performance: BarChart3,
   analytics: BarChart3,
   integrations: Plug,
   administration: Settings2,

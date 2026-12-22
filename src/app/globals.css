@@ -265,11 +265,25 @@ h1, h2, h3 { color: #14263b; }
 .ui-card-footer { display: flex; align-items: center; gap: .65rem; padding-top: 1rem; }
 .metric-grid { gap: 1rem; }
 .metric-card { min-height: 190px; padding: 1.2rem; transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; }
+.county-directory-card { display: flex; flex-direction: column; align-items: flex-start; gap: .6rem; color: inherit; text-decoration: none; }
 .metric-card:hover { transform: translateY(-3px); border-color: #a7dcd4; box-shadow: 0 16px 34px rgb(21 39 59 / 9%); }
 .metric-label { color: #718096; font-size: .78rem; }
 .metric-card strong { color: #152a41; font-variant-numeric: tabular-nums; }
 .metric-link { color: #0f8377; }
 .registry-card, .integration-provision-card { overflow: hidden; }
+.workspace-breadcrumbs { margin: 0 0 1.2rem; color: #8290a0; font-size: .78rem; }
+.workspace-breadcrumbs a, .registry-table a { color: #0d8278; font-weight: 650; text-decoration: none; }
+.workspace-breadcrumbs a:hover, .registry-table a:hover { text-decoration: underline; }
+.workspace-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 1.2rem; }
+.workspace-heading > div { min-width: 0; }
+.geography-stat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: 1rem; }
+.geography-stat-list { display: grid; gap: 0; margin: 0; padding: .35rem 1.25rem 1rem; }
+.geography-stat-list > div { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .7rem 0; border-bottom: 1px solid #edf1f4; }
+.geography-stat-list > div:last-child { border-bottom: 0; }
+.geography-stat-list dt { color: #586b7f; font-size: .85rem; }
+.geography-stat-list dd { margin: 0; color: #1b3046; font-size: .9rem; font-weight: 750; font-variant-numeric: tabular-nums; }
+.geography-finance-card, .geography-children-card { margin-top: 1rem; }
+.geography-empty { margin: 0; padding: 1rem 1.25rem; color: #718096; font-size: .86rem; }
 .registry-card-heading { padding: 1.1rem 1.25rem; }
 .registry-card-heading h2, .integration-provision-card h2 { color: #1c3046; font-size: 1rem; }
 .registry-card-heading p { color: #78889a; }
@@ -328,6 +342,8 @@ h1, h2, h3 { color: #14263b; }
 @media (max-width: 640px) {
   .workspace-page { padding: 1.15rem .9rem 1.5rem; }
   .workspace-heading { gap: 1rem; margin-bottom: 1.2rem; }
+  .workspace-heading > .secondary-button { flex: 0 0 auto; min-height: 2.5rem; padding-inline: .7rem; }
+  .geography-stat-grid { grid-template-columns: minmax(0, 1fr); }
   .workspace-heading h1 { margin-top: .35rem; font-size: clamp(1.75rem, 8vw, 2.25rem); }
   .workspace-heading > .primary-button { min-height: 2.8rem; }
   .portal-topbar { padding-inline: .8rem; }

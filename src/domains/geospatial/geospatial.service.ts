@@ -3,6 +3,8 @@ import type { GovernmentPrincipal } from "../../shared/auth/index";
 import { schoolRecordScopeFilter } from "../../shared/auth/index";
 import {
   CountyModel,
+  EnrollmentSnapshotModel,
+  FinanceSummaryModel,
   SchoolModel,
   SubCountyModel,
   WardModel,
@@ -31,6 +33,20 @@ function record(value: unknown): DbRecord {
 
 function combine(filters: Record<string, unknown>[]): Record<string, unknown> {
   return filters.length === 1 ? filters[0]! : { $and: filters };
+}
+
+function numeric(value: unknown): number {
+  const parsed = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function amountString(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (typeof value === "number") return Number.isFinite(value) ? value.toFixed(2) : "0.00";
+  if (value && typeof value === "object" && "toString" in value && typeof value.toString === "function") {
+    return value.toString();
+  }
+  return "0.00";
 }
 
 export class GeospatialService {
@@ -75,6 +91,166 @@ export class GeospatialService {
       const row = record(raw);
       return { id: String(row._id), subCountyId: String(row.parentId), code: String(row.code), name: String(row.name), geometry: row.geometry ?? null };
     });
+  }
+
+  async summary(level: "COUNTY" | "SUB_COUNTY" | "WARD", id: string, actor: GovernmentPrincipal) {
+    const geoScope = await geographyScopeMongoFilter(level, actor.geographyScopes);
+    const row = level === "COUNTY"
+      ? await CountyModel.findOne(combine([geoScope, { _id: id, isActive: true }])).lean().exec()
+      : level === "SUB_COUNTY"
+        ? await SubCountyModel.findOne(combine([geoScope, { _id: id, isActive: true }])).lean().exec()
+        : await WardModel.findOne(combine([geoScope, { _id: id, isActive: true }])).lean().exec();
+    if (!row) throw new NotFoundException("Geography record was not found or is outside the actor's assigned scope.");
+
+    const geo = record(row);
+    const ancestors: Array<{ id: string; code: string; name: string; level: "COUNTY" | "SUB_COUNTY" }> = [];
+    if (level === "SUB_COUNTY") {
+      const parent = await CountyModel.findOne({ _id: String(geo.parentId), isActive: true }).select("_id code name").lean().exec();
+      if (parent) ancestors.push({ id: String(parent._id), code: String(parent.code), name: String(parent.name), level: "COUNTY" });
+    } else if (level === "WARD") {
+      const subCounty = await SubCountyModel.findOne({ _id: String(geo.parentId), isActive: true }).select("_id code name parentId").lean().exec();
+      if (subCounty) {
+        ancestors.push({ id: String(subCounty._id), code: String(subCounty.code), name: String(subCounty.name), level: "SUB_COUNTY" });
+        const county = await CountyModel.findOne({ _id: String(subCounty.parentId), isActive: true }).select("_id code name").lean().exec();
+        if (county) ancestors.unshift({ id: String(county._id), code: String(county.code), name: String(county.name), level: "COUNTY" });
+      }
+    }
+
+    const canReadSchools = actor.permissions.includes("schools.read");
+    const canReadEnrollment = actor.permissions.includes("enrollment.read");
+    const canReadFinance = actor.permissions.includes("finance.summary.read");
+    const areaField = level === "COUNTY" ? "countyId" : level === "SUB_COUNTY" ? "subCountyId" : "wardId";
+    const schoolFilter = combine([
+      schoolRecordScopeFilter(actor.geographyScopes),
+      { [areaField]: id, status: "ACTIVE", approvalStatus: "APPROVED" },
+    ]);
+
+    let schoolStatistics: {
+      total: number;
+      byInstructionMode: Record<string, number>;
+      byLevel: Record<string, number>;
+    } | null = null;
+    let schoolIds: string[] = [];
+    if (canReadSchools) {
+      const [facetRows, scopedSchoolIds] = await Promise.all([
+        SchoolModel.aggregate([
+          { $match: schoolFilter },
+          { $facet: {
+            total: [{ $count: "count" }],
+            modes: [{ $group: { _id: { $ifNull: ["$instructionMode", "NOT_RECORDED"] }, count: { $sum: 1 } } }],
+            levels: [
+              { $project: { levels: { $cond: [
+                { $isArray: "$levels" },
+                { $cond: [
+                  { $gt: [{ $size: "$levels" }, 0] },
+                  "$levels",
+                  { $cond: [{ $ne: ["$level", null] }, ["$level"], []] },
+                ] },
+                { $cond: [{ $ne: ["$level", null] }, ["$level"], []] },
+              ] } } },
+              { $unwind: "$levels" },
+              { $group: { _id: "$levels", count: { $sum: 1 } } },
+            ],
+          } },
+        ]).exec(),
+        SchoolModel.distinct("_id", schoolFilter).exec(),
+      ]);
+      const facets = record(facetRows[0]);
+      const modes = Array.isArray(facets.modes) ? facets.modes.map(record) : [];
+      const levels = Array.isArray(facets.levels) ? facets.levels.map(record) : [];
+      const modeCounts: Record<string, number> = { DAY: 0, BOARDING: 0, MIXED: 0, NOT_RECORDED: 0 };
+      for (const mode of modes) modeCounts[String(mode._id)] = numeric(mode.count);
+      const levelCounts: Record<string, number> = {
+        EARLY_CHILDHOOD: 0, PRIMARY: 0, JUNIOR_SECONDARY: 0, SENIOR_SECONDARY: 0, TVET: 0, OTHER: 0,
+      };
+      for (const item of levels) levelCounts[String(item._id)] = numeric(item.count);
+      const totalRows = Array.isArray(facets.total) ? facets.total.map(record) : [];
+      schoolStatistics = { total: numeric(totalRows[0]?.count), byInstructionMode: modeCounts, byLevel: levelCounts };
+      schoolIds = scopedSchoolIds.map(String);
+    }
+    if (!canReadSchools && (canReadEnrollment || canReadFinance)) {
+      schoolIds = (await SchoolModel.distinct("_id", schoolFilter).exec()).map(String);
+    }
+
+    let studentStatistics: { totalEnrolled: number; reportingSchools: number; suppressedSchools: number } | null = null;
+    if (canReadEnrollment && schoolIds.length) {
+      const snapshots = await EnrollmentSnapshotModel.aggregate([
+        { $match: { schoolId: { $in: schoolIds } } },
+        { $sort: { asOfDate: -1, _id: -1 } },
+        { $group: { _id: "$schoolId", total: { $first: "$totalEnrolledCount" } } },
+        { $group: {
+          _id: null,
+          reportingSchools: { $sum: 1 },
+          totalEnrolled: { $sum: { $ifNull: ["$total", 0] } },
+          suppressedSchools: { $sum: { $cond: [{ $eq: ["$total", null] }, 1, 0] } },
+        } },
+      ]).exec();
+      const totals = record(snapshots[0]);
+      studentStatistics = {
+        totalEnrolled: numeric(totals.totalEnrolled),
+        reportingSchools: numeric(totals.reportingSchools),
+        suppressedSchools: numeric(totals.suppressedSchools),
+      };
+    } else if (canReadEnrollment) {
+      studentStatistics = { totalEnrolled: 0, reportingSchools: 0, suppressedSchools: 0 };
+    }
+
+    let feeAnalytics: Array<{
+      currency: string;
+      schoolsReporting: number;
+      periodEnd: string | null;
+      expectedAmount: string;
+      confirmedCollectionsAmount: string;
+      outstandingAmount: string;
+      collectionRate: number | null;
+    }> | null = null;
+    if (canReadFinance && schoolIds.length) {
+      const summaries = await FinanceSummaryModel.aggregate([
+        { $match: { schoolId: { $in: schoolIds } } },
+        { $sort: { periodEnd: -1, reportedAt: -1, _id: -1 } },
+        { $group: {
+          _id: "$schoolId", currency: { $first: "$currency" }, periodEnd: { $first: "$periodEnd" },
+          expectedAmount: { $first: "$expectedAmount" },
+          confirmedCollectionsAmount: { $first: "$confirmedCollectionsAmount" },
+          outstandingAmount: { $first: "$outstandingAmount" },
+        } },
+        { $group: {
+          _id: "$currency", schoolsReporting: { $sum: 1 }, periodEnd: { $max: "$periodEnd" },
+          expectedAmount: { $sum: { $ifNull: ["$expectedAmount", 0] } },
+          confirmedCollectionsAmount: { $sum: { $ifNull: ["$confirmedCollectionsAmount", 0] } },
+          outstandingAmount: { $sum: { $ifNull: ["$outstandingAmount", 0] } },
+        } },
+        { $sort: { _id: 1 } },
+      ]).exec();
+      feeAnalytics = summaries.map((rawSummary) => {
+        const summary = record(rawSummary);
+        const expected = numeric(amountString(summary.expectedAmount));
+        const collected = numeric(amountString(summary.confirmedCollectionsAmount));
+        return {
+          currency: String(summary._id ?? "KES"),
+          schoolsReporting: numeric(summary.schoolsReporting),
+          periodEnd: summary.periodEnd instanceof Date ? summary.periodEnd.toISOString() : summary.periodEnd ? String(summary.periodEnd) : null,
+          expectedAmount: amountString(summary.expectedAmount),
+          confirmedCollectionsAmount: amountString(summary.confirmedCollectionsAmount),
+          outstandingAmount: amountString(summary.outstandingAmount),
+          collectionRate: expected > 0 ? Number(((collected / expected) * 100).toFixed(1)) : null,
+        };
+      });
+    } else if (canReadFinance) {
+      feeAnalytics = [];
+    }
+
+    return {
+      id: String(geo._id),
+      code: String(geo.code),
+      name: String(geo.name),
+      level,
+      parentId: typeof geo.parentId === "string" ? geo.parentId : null,
+      ancestors,
+      schoolStatistics,
+      studentStatistics,
+      feeAnalytics,
+    };
   }
 
   async schools(query: GeoSchoolQuery, actor: GovernmentPrincipal): Promise<{

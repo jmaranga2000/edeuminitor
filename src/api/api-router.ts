@@ -506,12 +506,24 @@ function routes(): ApiRoute[] {
 
     { method: "GET", path: /^geo\/counties$/, permission: "geography.read", handle: (context) => services.geography.counties(actor(context)) },
     {
+      method: "GET", path: /^geo\/counties\/([^/]+)\/summary$/, permission: "geography.read",
+      handle: (context, match) => services.geography.summary("COUNTY", uuid(match[1]!), actor(context)),
+    },
+    {
       method: "GET", path: /^geo\/counties\/([^/]+)\/sub-counties$/, permission: "geography.read",
       handle: (context, match) => services.geography.subCounties(uuid(match[1]!), actor(context)),
     },
     {
+      method: "GET", path: /^geo\/sub-counties\/([^/]+)\/summary$/, permission: "geography.read",
+      handle: (context, match) => services.geography.summary("SUB_COUNTY", uuid(match[1]!), actor(context)),
+    },
+    {
       method: "GET", path: /^geo\/sub-counties\/([^/]+)\/wards$/, permission: "geography.read",
       handle: (context, match) => services.geography.wards(uuid(match[1]!), actor(context)),
+    },
+    {
+      method: "GET", path: /^geo\/wards\/([^/]+)\/summary$/, permission: "geography.read",
+      handle: (context, match) => services.geography.summary("WARD", uuid(match[1]!), actor(context)),
     },
     {
       method: "GET", path: /^geo\/schools$/, permission: "schools.read",
@@ -528,6 +540,13 @@ function routes(): ApiRoute[] {
       method: "GET", path: /^geo\/sub-counties\/([^/]+)\/schools$/, permission: "schools.read",
       handle: (context, match) => services.geography.schools(
         queryAs(GeoSchoolQuerySchema, { ...context.query(), subCountyId: uuid(match[1]!) }),
+        actor(context),
+      ),
+    },
+    {
+      method: "GET", path: /^geo\/wards\/([^/]+)\/schools$/, permission: "schools.read",
+      handle: (context, match) => services.geography.schools(
+        queryAs(GeoSchoolQuerySchema, { ...context.query(), wardId: uuid(match[1]!) }),
         actor(context),
       ),
     },

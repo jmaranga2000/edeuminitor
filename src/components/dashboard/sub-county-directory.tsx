@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { sessionFetch } from "@/lib/session-fetch";
 
@@ -101,7 +102,7 @@ export function SubCountyDirectory() {
             <tbody>
               {loadingCounties || loadingSubCounties ? <tr><td className="empty-table-cell" colSpan={3}>Loading geographic records…</td></tr>
                 : subCounties.length === 0 ? <tr><td className="empty-table-cell" colSpan={3}><strong>No constituencies available</strong><span>{error || "No constituency reference records are loaded for this county yet."}</span></td></tr>
-                  : subCounties.map((subCounty) => <tr key={subCounty.id}><td>{subCounty.name}</td><td>{subCounty.code || "—"}</td><td>{counties.find((county) => county.id === selectedCounty)?.name ?? "—"}</td></tr>)}
+                  : subCounties.map((subCounty) => <tr key={subCounty.id}><td><Link href={`/sub-counties/${encodeURIComponent(subCounty.id)}`}>{subCounty.name}</Link></td><td>{subCounty.code || "—"}</td><td>{counties.find((county) => county.id === selectedCounty)?.name ?? "—"}</td></tr>)}
             </tbody>
           </table>
         </div>
