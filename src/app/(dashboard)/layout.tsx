@@ -1,32 +1,24 @@
 import type { ReactNode } from "react";
+import type { ReactNode } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { PortalShell, type PortalNavigationItem } from "@/components/dashboard/portal-shell";
-
-type SessionResponse = {
-  user?: { displayName?: string; email?: string | null };
-  principal?: { permissions?: string[] };
-};
+import { GovernmentAuthService } from "@/api/auth/government-auth.service";
+import { connectMongo } from "@/shared/database";
 
 export default async function DashboardLayout({ children }: Readonly<{ children: ReactNode }>) {
   const cookieStore = await cookies();
   const session = cookieStore.get("edumonitor_session")?.value;
   if (!session) redirect("/login");
-  const gateway = process.env.GOVERNMENT_PORTAL_ORIGIN ??
-    (process.env.VERCEL_URL ? "https://" + process.env.VERCEL_URL : "http://localhost:3000");
-  let identity: SessionResponse | null = null;
+  let identity: Awaited<ReturnType<GovernmentAuthService["resolveSession"]>> = null;
   try {
-    const response = await fetch(new URL("/api/v1/auth/session", gateway), {
-      headers: { cookie: "edumonitor_session=" + encodeURIComponent(session) },
-      cache: "no-store",
-      redirect: "error",
-    });
-    if (response.ok) identity = await response.json() as SessionResponse;
+    await connectMongo("edumonitor-dashboard-layout");
+    identity = await new GovernmentAuthService().resolveSession(session);
   } catch {
     redirect("/login?error=identity_unavailable");
   }
-  if (!identity?.user?.displayName) redirect("/login");
-  const permissions = new Set(identity.principal?.permissions ?? []);
+  if (!identity?.displayName) redirect("/login");
+  const permissions = new Set(identity.principal.permissions);
   const canReadNational = permissions.has("reports.read") || permissions.has("schools.read");
   const canReadFinance = ["finance.summary.read", "finance.transactions.read", "finance.reconciliation.read"].some((permission) => permissions.has(permission));
   const navigation: PortalNavigationItem[] = [];
@@ -51,7 +43,7 @@ export default async function DashboardLayout({ children }: Readonly<{ children:
   if (permissions.has("integrations.read")) navigation.push({ href: "/integrations", label: "Integrations", icon: "integrations", section: "OVERSIGHT" });
   if (permissions.has("users.manage")) navigation.push({ href: "/administration", label: "Administration", icon: "administration", section: "OVERSIGHT" });
   return (
-    <PortalShell user={{ displayName: identity.user.displayName, email: identity.user.email ?? null }} navigation={navigation}>{children}</PortalShell>
+    <PortalShell user={{ displayName: identity.displayName, email: identity.email }} navigation={navigation}>{children}</PortalShell>
   );
 }
 
