@@ -23,6 +23,7 @@ type SchoolPointRow = {
   name: string;
   ownership: string;
   level: string;
+  levels: string[];
   instructionMode: string;
   latitude: number;
   longitude: number;
@@ -359,6 +360,9 @@ export class GeospatialService {
           name: String(school.name),
           ownership: String(school.ownership),
           level: String(school.level),
+          levels: Array.isArray(school.levels)
+            ? school.levels.filter((value): value is string => typeof value === "string")
+            : [],
           instructionMode: String(school.instructionMode),
           longitude: coordinates[0],
           latitude: coordinates[1],
