@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, BarChart3, BookOpen, Building2, MapPinned, ShieldCheck, UsersRound } from "lucide-react";
+import { ArrowRight, BarChart3, BookOpen, Building2, Landmark, MapPinned, ShieldCheck, UsersRound } from "lucide-react";
 import { PublicEyebrow } from "@/components/public-site/public-shell";
 
 export const metadata: Metadata = {
-  title: "EduMonitor Kenya | Education monitoring and insight",
-  description: "A national education monitoring platform that brings authorized school reporting into a clearer view for planning and oversight.",
+  title: "Ministry of Education EduMonitor | Republic of Kenya",
+  description: "The Ministry of Education’s national education monitoring and reporting platform for authorized government users and school integrations.",
   alternates: { canonical: "/" },
 };
 
@@ -21,15 +21,17 @@ export default function PublicHomePage() {
     <section className="public-hero">
       <div className="public-hero-grid">
         <div className="public-hero-copy">
-          <PublicEyebrow>National education monitoring</PublicEyebrow>
-          <h1>A clearer view of education across Kenya.</h1>
-          <p>EduMonitor brings authorized school reporting into one place to support planning, oversight and better informed decisions.</p>
+          <div className="public-ministry-kicker"><span className="public-flag-mark" aria-hidden="true"><i /><i /><i /></span><span>Republic of Kenya</span><span>Ministry of Education</span></div>
+          <PublicEyebrow>National education monitoring platform</PublicEyebrow>
+          <h1>Education insight for a stronger Kenya.</h1>
+          <p>EduMonitor is the Ministry of Education’s national platform for authorized school reporting, education oversight and evidence informed planning.</p>
           <div className="public-hero-actions"><Link className="public-button public-button-primary" href="/schools/register">Register a school <ArrowRight size={17} /></Link><Link className="public-button public-button-light" href="/about">Explore the platform</Link></div>
-          <div className="public-hero-note"><ShieldCheck size={17} /><span>Information access is role controlled. Public pages do not display private school records.</span></div>
+          <div className="public-hero-note"><ShieldCheck size={17} /><span>Government access is role controlled. Public pages do not display private school records.</span></div>
         </div>
         <div className="public-hero-visual" aria-label="Illustration of education reporting across counties">
           <div className="public-visual-orbit public-orbit-one" /><div className="public-visual-orbit public-orbit-two" />
-          <div className="public-visual-map"><MapPinned size={26} /><span>Kenya</span><small>Connected education reporting</small></div>
+          <div className="public-visual-map"><MapPinned size={26} /><span>Kenya</span><small>Ministry education monitoring</small></div>
+          <div className="public-visual-ministry"><Landmark size={16} /><span>Ministry of Education</span><small>Republic of Kenya</small></div>
           <div className="public-visual-card public-visual-card-top"><span className="public-visual-dot" />School registry<small>Reviewed school information</small></div>
           <div className="public-visual-card public-visual-card-bottom"><span className="public-visual-bars"><i /><i /><i /><i /></span>Monitoring view<small>Attendance · learners · finance</small></div>
           <div className="public-visual-pin pin-a" /><div className="public-visual-pin pin-b" /><div className="public-visual-pin pin-c" />
@@ -39,7 +41,7 @@ export default function PublicHomePage() {
     </section>
 
     <section className="public-section public-capabilities">
-      <div className="public-section-heading"><div><PublicEyebrow>One national view</PublicEyebrow><h2>Information for the decisions that matter.</h2></div><p>EduMonitor organizes authorized reporting across schools and geography. It supports government monitoring while source systems continue to run school operations.</p></div>
+      <div className="public-section-heading"><div><PublicEyebrow>One national view</PublicEyebrow><h2>Information for the decisions that matter.</h2></div><p>The Ministry of Education’s EduMonitor platform organizes authorized reporting across schools and geography while source systems continue to run school operations.</p></div>
       <div className="public-capability-grid">{capabilities.map((item, index) => { const Icon = item.icon; return <article className="public-capability-card" key={item.title}><span className="public-card-index">0{index + 1}</span><span className="public-capability-icon"><Icon size={21} /></span><h3>{item.title}</h3><p>{item.text}</p><Link href={index === 0 ? "/schools/register" : "/about"} aria-label={`Learn about ${item.title}`}>Learn more <ArrowRight size={15} /></Link></article>; })}</div>
     </section>
 
@@ -48,7 +50,7 @@ export default function PublicHomePage() {
       <div className="public-flow-steps"><article><span>01</span><h3>Connect the school</h3><p>Submit a school registration request with its official code, location and authorized contact.</p></article><article><span>02</span><h3>Review and approve</h3><p>Authorized government users review the school record before approving its reporting integration.</p></article><article><span>03</span><h3>Report through contracts</h3><p>Approved systems send scoped, validated and idempotent reporting data to EduMonitor.</p></article><article><span>04</span><h3>Monitor with context</h3><p>Government users view available indicators based on their role and geographic access.</p></article></div>
     </section>
 
-    <section className="public-section public-trust-band"><div className="public-trust-icon"><ShieldCheck size={26} /></div><div><PublicEyebrow>Responsible by design</PublicEyebrow><h2>Purposeful reporting. Protected access.</h2><p>Public information stays public. Private monitoring data is available only through authenticated, permissioned government access. Integration clients receive scoped credentials through the approved process.</p></div><Link className="public-button public-button-outline" href="/developers/api">Read the API reference <ArrowRight size={16} /></Link></section>
+    <section className="public-section public-trust-band"><div className="public-trust-icon"><ShieldCheck size={26} /></div><div><PublicEyebrow>Ministry platform · responsible by design</PublicEyebrow><h2>Purposeful reporting. Protected access.</h2><p>Public information stays public. Private monitoring data is available only through authenticated, permissioned government access. Integration clients receive scoped credentials through the approved process.</p></div><Link className="public-button public-button-outline" href="/developers/api">Read the API reference <ArrowRight size={16} /></Link></section>
 
     <section className="public-bottom-cta"><div><PublicEyebrow>Start here</PublicEyebrow><h2>Bring your school into the national registry.</h2><p>Submit a school registration request or review the integration process for an existing school system.</p></div><div><Link className="public-button public-button-primary" href="/schools/register">Start registration <ArrowRight size={16} /></Link><Link className="public-button public-button-text" href="/developers">Developer resources <BookOpen size={16} /></Link></div></section>
   </>;

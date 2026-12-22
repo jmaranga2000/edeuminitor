@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowUpRight, BookOpenCheck, Landmark } from "lucide-react";
+import { ArrowUpRight, BookOpenCheck, Shield } from "lucide-react";
 
 const links = [
   { href: "/about", label: "About" },
@@ -12,20 +12,21 @@ const links = [
 export function PublicHeader() {
   return (
     <header className="public-header">
+      <div className="public-government-bar"><div><span className="public-flag-mark" aria-hidden="true"><i /><i /><i /></span><span>Government of Kenya</span><span className="public-government-divider">·</span><span>Ministry of Education</span></div><span className="public-government-service">National education monitoring</span></div>
       <div className="public-header-inner">
-        <Link className="public-brand" href="/" aria-label="EduMonitor Kenya home">
-          <span className="public-brand-icon"><Landmark size={21} strokeWidth={2.4} /></span>
-          <span><strong>EduMonitor</strong><small>Kenya · Education insights</small></span>
+        <Link className="public-brand" href="/" aria-label="Ministry of Education EduMonitor home">
+          <span className="public-brand-icon public-gov-mark" aria-hidden="true"><Shield size={25} strokeWidth={1.8} /><i /><b /></span>
+          <span><strong>EduMonitor</strong><small>Ministry of Education · Republic of Kenya</small></span>
         </Link>
         <nav className="public-desktop-nav" aria-label="Main navigation">
           {links.map((link) => <Link href={link.href} key={link.href}>{link.label}</Link>)}
         </nav>
-        <Link className="public-login-link" href="/login">Portal sign in <ArrowUpRight size={15} /></Link>
+        <Link className="public-login-link" href="/login">Government portal sign in <ArrowUpRight size={15} /></Link>
         <details className="public-mobile-nav">
           <summary aria-label="Open navigation"><span /><span /><span /></summary>
           <nav aria-label="Mobile navigation">
             {links.map((link) => <Link href={link.href} key={link.href}>{link.label}</Link>)}
-            <Link href="/login">Portal sign in</Link>
+            <Link href="/login">Government portal sign in</Link>
           </nav>
         </details>
       </div>
@@ -40,8 +41,8 @@ export function PublicFooter() {
     <footer className="public-footer">
       <div className="public-footer-main">
         <div className="public-footer-brand">
-          <span className="public-brand-icon"><BookOpenCheck size={20} /></span>
-          <div><strong>EduMonitor Kenya</strong><p>Education information for better public planning.</p></div>
+          <span className="public-brand-icon public-gov-mark" aria-hidden="true"><BookOpenCheck size={20} /></span>
+          <div><strong>EduMonitor · Ministry of Education</strong><p>Government education monitoring and reporting for planning and oversight.</p></div>
         </div>
         <div className="public-footer-links">
           <div><strong>Platform</strong><Link href="/about">About EduMonitor</Link><Link href="/schools/register">School registration</Link><Link href="/schools/integration-guide">Integrations</Link></div>

@@ -517,9 +517,20 @@ h1, h2, h3 { color: #14213a; letter-spacing: -.025em; }
 .public-site { min-height: 100dvh; display: flex; flex-direction: column; color: #17233e; }
 .public-main { flex: 1; }
 .public-header { position: sticky; z-index: 40; top: 0; border-bottom: 1px solid rgb(216 226 241 / 75%); background: rgb(255 255 255 / 91%); backdrop-filter: blur(18px); }
+.public-government-bar { display: flex; min-height: 2rem; align-items: center; justify-content: space-between; gap: .8rem; padding: 0 max(1.5rem, calc((100% - 1260px) / 2)); background: #111b34; color: #e6ecf7; }
+.public-government-bar > div { display: flex; align-items: center; gap: .5rem; font-size: .61rem; font-weight: 700; letter-spacing: .035em; }
+.public-government-divider { color: #7483a1; }
+.public-government-service { color: #aab8d1; font-size: .58rem; }
+.public-flag-mark { display: inline-flex; width: 1.05rem; height: .72rem; flex: none; flex-direction: column; justify-content: center; gap: 1px; overflow: hidden; padding: 1px 2px; border: 1px solid rgb(255 255 255 / 55%); border-radius: 2px; background: #fff; }
+.public-flag-mark i { display: block; width: 100%; height: 2px; border-radius: 2px; }
+.public-flag-mark i:nth-child(1) { background: #141b27; }.public-flag-mark i:nth-child(2) { background: #c9303b; }.public-flag-mark i:nth-child(3) { background: #13754b; }
 .public-header-inner { display: flex; width: min(100% - 3rem, 1260px); min-height: 76px; align-items: center; justify-content: space-between; gap: 1.4rem; margin: 0 auto; }
 .public-brand { display: inline-flex; min-width: max-content; align-items: center; gap: .72rem; color: #152341; text-decoration: none; }
 .public-brand-icon { display: inline-grid; width: 2.6rem; height: 2.6rem; flex: none; place-items: center; border-radius: .86rem; background: linear-gradient(145deg, #6b98ff, #285bd8 74%); color: white; box-shadow: 0 8px 18px rgb(37 88 216 / 19%); }
+.public-gov-mark { position: relative; overflow: hidden; border: 1px solid #d9e2f0; background: linear-gradient(145deg, #f8faff, #e8eef9); color: #1d376b; box-shadow: 0 5px 13px rgb(24 46 91 / 9%); }
+.public-gov-mark > i { position: absolute; right: .65rem; bottom: .4rem; left: .65rem; height: 2px; border-radius: 2px; background: #bf2d3b; }
+.public-gov-mark > b { position: absolute; right: .65rem; bottom: .28rem; left: .65rem; height: 2px; border-radius: 2px; background: #18754e; }
+.public-gov-mark > svg { position: relative; z-index: 1; margin-top: -.17rem; }
 .public-brand > span:last-child { display: grid; gap: .05rem; }
 .public-brand strong { font-size: .98rem; letter-spacing: -.035em; }
 .public-brand small { color: #75839a; font-size: .68rem; font-weight: 600; }
@@ -566,6 +577,8 @@ h1, h2, h3 { color: #14213a; letter-spacing: -.025em; }
 .public-hero-grid { position: relative; z-index: 1; display: grid; width: min(100% - 3rem, 1190px); min-height: 510px; grid-template-columns: minmax(0, 1.07fr) minmax(340px, .93fr); align-items: center; gap: 2rem; margin: 0 auto; padding: 3.4rem 0 2.4rem; }
 .public-hero-copy { position: relative; z-index: 2; max-width: 660px; }
 .public-hero .public-eyebrow { color: #a8c5ff; }
+.public-ministry-kicker { display: inline-flex; align-items: center; gap: .52rem; margin-bottom: .8rem; color: #e2eaff; font-size: .65rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; }
+.public-ministry-kicker > span:last-child { padding-left: .52rem; border-left: 1px solid rgb(224 234 255 / 42%); color: #b9caff; }
 .public-hero h1 { max-width: 680px; margin: .9rem 0 1.1rem; color: white; font-size: clamp(2.8rem, 5.8vw, 5rem); font-weight: 800; letter-spacing: -.065em; line-height: .99; }
 .public-hero-copy > p { max-width: 560px; margin: 0; color: #d0dcf2; font-size: clamp(1rem, 1.45vw, 1.15rem); line-height: 1.75; }
 .public-hero-actions { display: flex; flex-wrap: wrap; gap: .7rem; margin-top: 1.65rem; }
@@ -580,6 +593,10 @@ h1, h2, h3 { color: #14213a; letter-spacing: -.025em; }
 .public-visual-map svg, .public-visual-map span, .public-visual-map small { transform: rotate(8deg); }
 .public-visual-map span { font-size: 1.2rem; font-weight: 800; letter-spacing: -.04em; }
 .public-visual-map small { color: #c5d7ff; font-size: .57rem; }
+.public-visual-ministry { position: absolute; z-index: 3; top: 4%; left: 4%; display: grid; min-width: 172px; grid-template-columns: auto 1fr; align-items: center; column-gap: .48rem; padding: .63rem .72rem; border: 1px solid rgb(236 243 255 / 23%); border-radius: .78rem; background: rgb(243 247 255 / 11%); color: #eff4ff; box-shadow: 0 14px 38px rgb(5 17 46 / 16%); backdrop-filter: blur(14px); }
+.public-visual-ministry svg { grid-row: span 2; color: #bbd0ff; }
+.public-visual-ministry span { font-size: .63rem; font-weight: 800; }
+.public-visual-ministry small { margin-top: .15rem; color: #bdcceb; font-size: .54rem; }
 .public-visual-card { position: absolute; z-index: 2; display: grid; min-width: 185px; grid-template-columns: auto 1fr; align-items: center; column-gap: .55rem; padding: .75rem .9rem; border: 1px solid rgb(236 243 255 / 23%); border-radius: .86rem; background: rgb(243 247 255 / 12%); color: #f1f5ff; box-shadow: 0 18px 50px rgb(5 17 46 / 20%); backdrop-filter: blur(14px); font-size: .7rem; font-weight: 800; }
 .public-visual-card small { grid-column: 2; margin-top: .22rem; color: #bdcceb; font-size: .58rem; font-weight: 500; }
 .public-visual-card-top { top: 12%; right: 0; }
@@ -795,6 +812,9 @@ h1, h2, h3 { color: #14213a; letter-spacing: -.025em; }
 }
 @media (max-width: 760px) {
   .public-header-inner, .public-footer { width: min(100% - 1.8rem, 1260px); }
+  .public-government-bar { min-height: 1.85rem; padding-inline: .9rem; }
+  .public-government-bar > div { gap: .38rem; font-size: .54rem; }
+  .public-government-service { display: none; }
   .public-desktop-nav, .public-header-inner > .public-login-link { display: none; }
   .public-mobile-nav { display: block; }
   .public-brand small { display: none; }
@@ -804,6 +824,7 @@ h1, h2, h3 { color: #14213a; letter-spacing: -.025em; }
   .public-hero-grid { width: min(100% - 1.8rem, 1190px); min-height: unset; grid-template-columns: minmax(0, 1fr); gap: .4rem; padding: 3.1rem 0 1rem; }
   .public-hero h1 { max-width: 600px; font-size: clamp(2.8rem, 11vw, 4rem); }
   .public-hero-visual { min-height: 305px; }
+  .public-visual-ministry { top: 0; left: 0; }
   .public-orbit-one { width: 275px; height: 275px; }
   .public-orbit-two { width: 210px; height: 210px; }
   .public-visual-card-top { right: 2%; }
