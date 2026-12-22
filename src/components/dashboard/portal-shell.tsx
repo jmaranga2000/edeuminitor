@@ -55,9 +55,22 @@ export function PortalShell({
   const pathname = usePathname();
   const currentPath = pathname ?? "/";
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [isCompact, setIsCompact] = useState(false);
   const activeItem = navigation.find((item) => currentPath === item.href || currentPath.startsWith(item.href + "/"));
   const sections = Array.from(new Set(navigation.map((item) => item.section)));
   const initials = user.displayName.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("") || "EM";
+
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 900px)");
+    const syncViewport = () => {
+      setIsCompact(media.matches);
+      setMobileOpen(false);
+    };
+    syncViewport();
+    media.addEventListener("change", syncViewport);
+    return () => media.removeEventListener("change", syncViewport);
+  }, []);
 
   useEffect(() => {
     setMobileOpen(false);
@@ -74,8 +87,12 @@ export function PortalShell({
 
   return (
     <ToastProvider>
-      <div className="portal-shell">
-        <aside className={"portal-sidebar" + (mobileOpen ? " portal-sidebar-open" : "")} id="portal-navigation">
+      <div className={"portal-shell" + (sidebarCollapsed ? " portal-shell-sidebar-collapsed" : "")}>
+        <aside
+          className={"portal-sidebar" + (isCompact && mobileOpen ? " portal-sidebar-open" : "")}
+          id="portal-navigation"
+          aria-hidden={isCompact ? !mobileOpen : sidebarCollapsed}
+        >
           <Link href={navigation[0]?.href ?? "/national"} className="portal-brand" aria-label="EduMonitor Kenya home">
             <span className="portal-brand-mark" aria-hidden="true">EM</span>
             <span className="portal-brand-copy"><strong>EduMonitor</strong><small>Kenya · Government portal</small></span>
@@ -111,13 +128,22 @@ export function PortalShell({
           </div>
         </aside>
 
-        {mobileOpen && <button className="portal-mobile-backdrop" type="button" aria-label="Close navigation menu" onClick={() => setMobileOpen(false)} />}
+        {isCompact && mobileOpen && <button className="portal-mobile-backdrop" type="button" aria-label="Close navigation menu" onClick={() => setMobileOpen(false)} />}
 
         <div className="portal-main">
           <header className="portal-topbar">
             <div className="portal-topbar-leading">
-              <button className="portal-menu-button" type="button" aria-label={mobileOpen ? "Close navigation" : "Open navigation"} aria-expanded={mobileOpen} aria-controls="portal-navigation" onClick={() => setMobileOpen((open) => !open)}>
-                {mobileOpen ? <X size={21} aria-hidden="true" /> : <Menu size={21} aria-hidden="true" />}
+              <button
+                className="portal-menu-button"
+                type="button"
+                aria-label={isCompact
+                  ? mobileOpen ? "Close navigation" : "Open navigation"
+                  : sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+                aria-expanded={isCompact ? mobileOpen : !sidebarCollapsed}
+                aria-controls="portal-navigation"
+                onClick={() => isCompact ? setMobileOpen((open) => !open) : setSidebarCollapsed((collapsed) => !collapsed)}
+              >
+                {(isCompact ? mobileOpen : !sidebarCollapsed) ? <X size={21} aria-hidden="true" /> : <Menu size={21} aria-hidden="true" />}
               </button>
               <div className="portal-page-context"><span>Government workspace</span><strong>{activeItem?.label ?? "EduMonitor Kenya"}</strong></div>
             </div>
