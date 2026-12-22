@@ -214,6 +214,7 @@ const EnrollmentSchema: Schema = new Schema({
   dataQualitySummary: { type: Schema.Types.Mixed, default: {} },
   grades: [{
     gradeCode: { type: String, required: true },
+    schoolLevel: { type: String, enum: ["EARLY_CHILDHOOD", "PRIMARY", "JUNIOR_SECONDARY", "SENIOR_SECONDARY", "TVET", "OTHER"], default: null },
     streamCode: { type: String, default: "" },
     genderCode: { type: String, default: "NOT_REPORTED" },
     enrolledCount: { type: Number, default: null },
@@ -224,6 +225,7 @@ const EnrollmentSchema: Schema = new Schema({
   }],
 }, timestamps);
 EnrollmentSchema.index({ schoolId: 1, asOfDate: -1, _id: -1 });
+EnrollmentSchema.index({ schoolId: 1, asOfDate: -1, createdAt: -1, _id: -1 });
 EnrollmentSchema.index({ "schoolScope.countyId": 1, asOfDate: -1 });
 EnrollmentSchema.index({ "schoolScope.subCountyId": 1, asOfDate: -1 });
 EnrollmentSchema.index({ "schoolScope.wardId": 1, asOfDate: -1 });

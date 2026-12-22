@@ -172,27 +172,60 @@ export class GeospatialService {
       schoolIds = (await SchoolModel.distinct("_id", schoolFilter).exec()).map(String);
     }
 
-    let studentStatistics: { totalEnrolled: number; reportingSchools: number; suppressedSchools: number } | null = null;
+    let studentStatistics: {
+      totalEnrolled: number;
+      reportingSchools: number;
+      suppressedSchools: number;
+      learnersByLevel: Record<string, { totalEnrolled: number; reportingSchools: number }>;
+    } | null = null;
     if (canReadEnrollment && schoolIds.length) {
       const snapshots = await EnrollmentSnapshotModel.aggregate([
         { $match: { schoolId: { $in: schoolIds } } },
-        { $sort: { asOfDate: -1, _id: -1 } },
-        { $group: { _id: "$schoolId", total: { $first: "$totalEnrolledCount" } } },
-        { $group: {
-          _id: null,
-          reportingSchools: { $sum: 1 },
-          totalEnrolled: { $sum: { $ifNull: ["$total", 0] } },
-          suppressedSchools: { $sum: { $cond: [{ $eq: ["$total", null] }, 1, 0] } },
-        } },
+        { $sort: { asOfDate: -1, createdAt: -1, _id: -1 } },
+        { $group: { _id: "$schoolId", total: { $first: "$totalEnrolledCount" }, grades: { $first: "$grades" } } },
       ]).exec();
-      const totals = record(snapshots[0]);
+      const levelKeys = ["EARLY_CHILDHOOD", "PRIMARY", "JUNIOR_SECONDARY", "SENIOR_SECONDARY", "TVET", "OTHER", "UNCLASSIFIED"];
+      const learnersByLevel: Record<string, { totalEnrolled: number; reportingSchools: number }> = Object.fromEntries(
+        levelKeys.map((key) => [key, { totalEnrolled: 0, reportingSchools: 0 }]),
+      );
+      let totalEnrolled = 0;
+      let suppressedSchools = 0;
+      for (const rawSnapshot of snapshots) {
+        const snapshot = record(rawSnapshot);
+        if (typeof snapshot.total === "number") totalEnrolled += snapshot.total;
+        else suppressedSchools += 1;
+        const grades = Array.isArray(snapshot.grades) ? snapshot.grades.map(record) : [];
+        const fullyClassified = grades.length > 0 && grades.every((grade) =>
+          typeof grade.schoolLevel === "string" && levelKeys.includes(grade.schoolLevel) &&
+          grade.schoolLevel !== "UNCLASSIFIED" && typeof grade.enrolledCount === "number" && grade.isSuppressed !== true,
+        );
+        if (fullyClassified) {
+          const perLevel = new Map<string, number>();
+          for (const grade of grades) {
+            const key = String(grade.schoolLevel);
+            perLevel.set(key, (perLevel.get(key) ?? 0) + numeric(grade.enrolledCount));
+          }
+          for (const [key, count] of perLevel) {
+            learnersByLevel[key]!.totalEnrolled += count;
+            learnersByLevel[key]!.reportingSchools += 1;
+          }
+        } else if (typeof snapshot.total === "number") {
+          learnersByLevel.UNCLASSIFIED!.totalEnrolled += snapshot.total;
+          learnersByLevel.UNCLASSIFIED!.reportingSchools += 1;
+        }
+      }
       studentStatistics = {
-        totalEnrolled: numeric(totals.totalEnrolled),
-        reportingSchools: numeric(totals.reportingSchools),
-        suppressedSchools: numeric(totals.suppressedSchools),
+        totalEnrolled,
+        reportingSchools: snapshots.length,
+        suppressedSchools,
+        learnersByLevel,
       };
     } else if (canReadEnrollment) {
-      studentStatistics = { totalEnrolled: 0, reportingSchools: 0, suppressedSchools: 0 };
+      const learnersByLevel = Object.fromEntries(
+        ["EARLY_CHILDHOOD", "PRIMARY", "JUNIOR_SECONDARY", "SENIOR_SECONDARY", "TVET", "OTHER", "UNCLASSIFIED"]
+          .map((key) => [key, { totalEnrolled: 0, reportingSchools: 0 }]),
+      );
+      studentStatistics = { totalEnrolled: 0, reportingSchools: 0, suppressedSchools: 0, learnersByLevel };
     }
 
     let feeAnalytics: Array<{

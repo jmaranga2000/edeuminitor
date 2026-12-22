@@ -83,6 +83,7 @@ export const EnrollmentIngestionSchema = IdempotentInputSchema.extend({
   totalEnrolledCount: NullableCountSchema.optional(),
   grades: z.array(z.object({
     gradeCode: CodeSchema,
+    schoolLevel: z.enum(["EARLY_CHILDHOOD", "PRIMARY", "JUNIOR_SECONDARY", "SENIOR_SECONDARY", "TVET", "OTHER"]).optional(),
     streamCode: StreamCodeSchema.optional().default(""),
     genderCode: z.enum(["FEMALE", "MALE", "OTHER", "NOT_REPORTED"]),
     enrolledCount: NullableCountSchema,

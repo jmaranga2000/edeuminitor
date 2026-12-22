@@ -7,7 +7,12 @@ import { sessionFetch } from "@/lib/session-fetch";
 type Level = "COUNTY" | "SUB_COUNTY" | "WARD";
 type Ancestor = { id: string; code: string; name: string; level: "COUNTY" | "SUB_COUNTY" };
 type SchoolStatistics = { total: number; byInstructionMode: Record<string, number>; byLevel: Record<string, number> } | null;
-type StudentStatistics = { totalEnrolled: number; reportingSchools: number; suppressedSchools: number } | null;
+type StudentStatistics = {
+  totalEnrolled: number;
+  reportingSchools: number;
+  suppressedSchools: number;
+  learnersByLevel: Record<string, { totalEnrolled: number; reportingSchools: number }>;
+} | null;
 type FeeSummary = {
   currency: string;
   schoolsReporting: number;
@@ -154,6 +159,7 @@ export function GeographyDetailWorkspace({ level, id }: { level: Level; id: stri
   ];
   const schoolStats = detail?.schoolStatistics ?? null;
   const firstFee = detail?.feeAnalytics?.[0];
+  const unclassifiedLearners = detail?.studentStatistics?.learnersByLevel.UNCLASSIFIED;
   const schoolCount = schoolStats?.total ?? null;
   const studentCount = detail?.studentStatistics?.totalEnrolled ?? null;
   const collectionSummary = detail?.feeAnalytics?.length === 1
@@ -198,10 +204,21 @@ export function GeographyDetailWorkspace({ level, id }: { level: Level; id: stri
             </dl>
           </section>
           <section className="registry-card" aria-labelledby="school-levels-heading">
-            <div className="registry-card-heading"><div><h2 id="school-levels-heading">Schools by level</h2><p>A combined school can count in more than one level.</p></div></div>
+            <div className="registry-card-heading"><div><h2 id="school-levels-heading">Schools and learners by level</h2><p>School registry totals and learner totals from each school’s latest enrollment snapshot.</p></div></div>
             <dl className="geography-stat-list">
-              {Object.entries(schoolLevelNames).map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{loading ? "…" : schoolStats ? formatNumber(schoolStats.byLevel[key] ?? 0) : "Restricted"}</dd></div>)}
+              {Object.entries(schoolLevelNames).map(([key, label]) => {
+                const learners = detail?.studentStatistics?.learnersByLevel[key];
+                let learnerSummary = "No learner reports";
+                if (loading) learnerSummary = "…";
+                else if (!detail?.studentStatistics) learnerSummary = "Learner data restricted";
+                else if (learners && learners.reportingSchools > 0) learnerSummary = `${formatNumber(learners.totalEnrolled)} learners`;
+                return <div key={key}><dt>{label}</dt><dd className="geography-level-values">
+                  <span>{loading ? "…" : schoolStats ? `${formatNumber(schoolStats.byLevel[key] ?? 0)} schools` : "School data restricted"}</span>
+                  <span>{learnerSummary}</span>
+                </dd></div>;
+              })}
             </dl>
+            {unclassifiedLearners && unclassifiedLearners.reportingSchools > 0 ? <p className="geography-empty">{formatNumber(unclassifiedLearners.totalEnrolled)} learners from {formatNumber(unclassifiedLearners.reportingSchools)} reporting schools are not assigned to a level in their enrollment snapshot. Run a new EduCBE sync to classify grade groups.</p> : null}
           </section>
         </div>
         <section className="registry-card geography-finance-card" aria-labelledby="geography-finance-heading">

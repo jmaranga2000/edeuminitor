@@ -282,6 +282,8 @@ h1, h2, h3 { color: #14263b; }
 .geography-stat-list > div:last-child { border-bottom: 0; }
 .geography-stat-list dt { color: #586b7f; font-size: .85rem; }
 .geography-stat-list dd { margin: 0; color: #1b3046; font-size: .9rem; font-weight: 750; font-variant-numeric: tabular-nums; }
+.geography-level-values { display: grid; gap: .18rem; text-align: right; }
+.geography-level-values span + span { color: #738397; font-size: .78rem; font-weight: 600; }
 .geography-finance-card, .geography-children-card { margin-top: 1rem; }
 .geography-empty { margin: 0; padding: 1rem 1.25rem; color: #718096; font-size: .86rem; }
 .registry-card-heading { padding: 1.1rem 1.25rem; }
