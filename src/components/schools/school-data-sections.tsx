@@ -235,7 +235,7 @@ function ListNotice({ result, empty }: { result: ListResult; empty: string }) {
   return null;
 }
 
-function Stat({ label, value, note }: { label: string; value: string; note?: string }) {
+function Stat({ label, value, note }: { label: string; value: string; note?: string | undefined }) {
   return <article className="metric-card school-data-stat"><span className="metric-label">{label}</span><strong>{value}</strong>{note ? <span className="metric-description">{note}</span> : null}</article>;
 }
 
