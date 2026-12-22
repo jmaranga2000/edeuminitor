@@ -40,6 +40,7 @@ export default async function DashboardLayout({ children }: Readonly<{ children:
     { href: "/analytics", label: "Analytics", icon: "analytics", section: "OVERSIGHT" },
   );
   if (permissions.has("integrations.read")) navigation.push({ href: "/integrations", label: "Integrations", icon: "integrations", section: "OVERSIGHT" });
+  if (permissions.has("integrations.manage")) navigation.push({ href: "/developers/sandbox", label: "Developer sandbox", icon: "integrations", section: "OVERSIGHT" });
   if (permissions.has("users.manage")) navigation.push({ href: "/administration", label: "Administration", icon: "administration", section: "OVERSIGHT" });
   return (
     <PortalShell user={{ displayName: identity.displayName, email: identity.email }} navigation={navigation}>{children}</PortalShell>

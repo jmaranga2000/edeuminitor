@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AlertTriangle, ArrowDown, CheckCircle2, Clock3, KeyRound, LockKeyhole, RefreshCw, ShieldCheck } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowRight, CheckCircle2, Clock3, KeyRound, LockKeyhole, RefreshCw, ShieldCheck } from "lucide-react";
 import { ApiReferenceClient, CopyableCode } from "@/components/public-site/developer-reference";
 import { PageIntro, PublicEyebrow } from "@/components/public-site/public-shell";
 
@@ -75,6 +75,6 @@ export default function ApiReferencePage() {
       <div className="api-reference-security-icon"><ShieldCheck size={22} /></div><div><PublicEyebrow>05 · Security and privacy</PublicEyebrow><h2>Protect credentials and limit the data you send.</h2><div className="api-reference-security-grid"><p><CheckCircle2 size={15} /> Require HTTPS for every request.</p><p><CheckCircle2 size={15} /> Keep secrets in server-side configuration.</p><p><CheckCircle2 size={15} /> Redact bearer tokens from application logs.</p><p><CheckCircle2 size={15} /> Request only scopes required by the integration.</p><p><CheckCircle2 size={15} /> Never include passwords or payment credentials.</p><p><CheckCircle2 size={15} /> Suppress small groups where required by policy.</p></div></div>
     </section>
 
-    <section className="api-reference-notice"><AlertTriangle size={19} /><div><strong>No public sandbox is configured.</strong><p>This page describes production API contracts, not a test server. Use a separately approved non-production environment if your organization has one. Never send sample data to a production school integration.</p></div><Link href="/help">Contact developer support <ArrowRight size={15} /></Link></section>
+    <section className="api-reference-notice"><AlertTriangle size={19} /><div><strong>Use the guarded contract sandbox for payload checks.</strong><p>The sandbox requires an EduMonitor login with integration-management permission. It validates schemas only; it does not issue machine tokens, call ingestion routes or store payloads. No isolated live API sandbox is configured.</p></div><Link href="/developers/sandbox">Open guarded sandbox <ArrowRight size={15} /></Link></section>
   </div>;
 }

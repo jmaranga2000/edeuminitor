@@ -69,6 +69,20 @@ const ChangePasswordSchema = z.object({
 const MfaVerificationSchema = z.object({
   code: z.string().regex(/^\d{6}$/),
 }).strict();
+const DeveloperSandboxEndpointSchema = z.enum([
+  "school-profile",
+  "attendance",
+  "enrollment",
+  "staff-attendance",
+  "staff",
+  "fee-structures",
+  "finance-transactions",
+  "finance-summaries",
+]);
+const DeveloperSandboxValidationSchema = z.object({
+  endpoint: DeveloperSandboxEndpointSchema,
+  payload: z.unknown().refine((value) => value !== undefined, "A JSON payload is required."),
+}).strict();
 const UuidSchema = z.string().uuid();
 
 type AuthSession = NonNullable<Awaited<ReturnType<GovernmentAuthService["resolveSession"]>>>;
@@ -92,7 +106,7 @@ type ApiContext = {
   headers: Headers;
   cookies: string[];
   status: number;
-  jsonBody(): Promise<unknown>;
+  jsonBody(maxBytes?: number): Promise<unknown>;
   formBody(): Promise<Record<string, string>>;
   query(): Record<string, string | string[]>;
 };
@@ -588,6 +602,42 @@ function routes(): ApiRoute[] {
       ),
     },
 
+    {
+      method: "POST", path: /^developer-sandbox\/validate$/, permission: "integrations.manage",
+      handle: async (context) => {
+        context.status = 200;
+        const contentLength = Number(context.request.headers.get("content-length") ?? 0);
+        if (Number.isFinite(contentLength) && contentLength > 100_000) {
+          throw new BadRequestException("Sandbox payloads cannot exceed 100 KB.");
+        }
+        const principal = actor(context);
+        const requestCount = await consumeMongoRateLimit("developer-sandbox:validate:" + principal.userId, 60, 60);
+        if (requestCount > 60) throw new HttpException("Sandbox validation rate limit exceeded.", 429, "Too Many Requests");
+        const parsed = DeveloperSandboxValidationSchema.safeParse(await context.jsonBody(100_000));
+        if (!parsed.success) throw new BadRequestException(parsed.error.flatten());
+        const schemas: Record<z.infer<typeof DeveloperSandboxEndpointSchema>, z.ZodType> = {
+          "school-profile": SchoolProfileIngestionSchema,
+          attendance: AttendanceIngestionSchema,
+          enrollment: EnrollmentIngestionSchema,
+          "staff-attendance": StaffAttendanceIngestionSchema,
+          staff: StaffIngestionSchema,
+          "fee-structures": FeeStructureIngestionSchema,
+          "finance-transactions": FinanceTransactionIngestionSchema,
+          "finance-summaries": FinanceSummaryIngestionSchema,
+        };
+        const validation = schemas[parsed.data.endpoint].safeParse(parsed.data.payload);
+        if (validation.success) return { valid: true, endpoint: parsed.data.endpoint, issues: [] };
+        return {
+          valid: false,
+          endpoint: parsed.data.endpoint,
+          issues: validation.error.issues.slice(0, 100).map((issue) => ({
+            path: issue.path.map((part) => String(part)).join("."),
+            message: issue.message,
+          })),
+        };
+      },
+    },
+
     { method: "GET", path: /^admin\/attendance\/students$/, permission: "attendance.read", handle: (context) => services.attendance.listStudentAttendance(queryList(context), actor(context)) },
     { method: "GET", path: /^admin\/attendance\/staff$/, permission: "attendance.read", handle: (context) => services.attendance.listStaffAttendance(queryList(context), actor(context)) },
     {
@@ -727,11 +777,36 @@ async function createContext(request: Request, path: string): Promise<ApiContext
     headers,
     cookies,
     status: request.method.toUpperCase() === "POST" ? 201 : 200,
-    jsonBody() {
+    jsonBody(maxBytes?: number) {
       bodyPromise ??= (async () => {
         const contentType = request.headers.get("content-type") ?? "";
         if (!contentType.toLowerCase().includes("application/json")) return undefined;
-        const text = await request.text();
+        let text: string;
+        if (maxBytes === undefined) {
+          text = await request.text();
+        } else {
+          const reader = request.body?.getReader();
+          if (!reader) return undefined;
+          const chunks: Uint8Array[] = [];
+          let byteLength = 0;
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            byteLength += value.byteLength;
+            if (byteLength > maxBytes) {
+              await reader.cancel().catch(() => undefined);
+              throw new BadRequestException(`JSON request bodies cannot exceed ${maxBytes} bytes.`);
+            }
+            chunks.push(value);
+          }
+          const bytes = new Uint8Array(byteLength);
+          let offset = 0;
+          for (const chunk of chunks) {
+            bytes.set(chunk, offset);
+            offset += chunk.byteLength;
+          }
+          text = new TextDecoder().decode(bytes);
+        }
         if (!text.trim()) return undefined;
         try {
           return JSON.parse(text) as unknown;
