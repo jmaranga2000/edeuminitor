@@ -3,9 +3,17 @@
 import { useMemo, useState } from "react";
 import { Check, Copy, Search } from "lucide-react";
 
-type Endpoint = { method: "POST"; path: string; scope: string; description: string; payload: string };
+type Endpoint = {
+  method: "POST";
+  category: "Registry" | "Attendance" | "Enrollment" | "Staff" | "Finance";
+  path: string;
+  scope: string;
+  description: string;
+  schemaNotes: string[];
+  payload: string;
+};
 const endpoints: Endpoint[] = [
-  { method: "POST", path: "/ingestion/school-profile", scope: "school.profile.write", description: "Submit the reporting school profile associated with the authenticated integration.", payload: `{
+  { method: "POST", category: "Registry", path: "/ingestion/school-profile", scope: "school.profile.write", description: "Submit the reporting school profile associated with the authenticated integration.", schemaNotes: ["Required: sourceRecordId, schoolName, physicalAddress, locality, latitude, longitude and reportedAt.", "schoolLevel and instructionMode are optional; coordinate values must both be null or both be numbers.", "A pending EduCBE setup may only use this school.profile.write scope while registry details are being completed."], payload: `{
   "contractVersion": 1,
   "idempotencyKey": "school-profile-2026-01",
   "sourceRecordId": "school-profile-2026-01",
@@ -18,7 +26,7 @@ const endpoints: Endpoint[] = [
   "longitude": 36.8172,
   "reportedAt": "2026-01-15T09:00:00Z"
 }` },
-  { method: "POST", path: "/ingestion/enrollment", scope: "enrollment.write", description: "Submit aggregate enrolment counts by academic year, grade, stream and gender. Suppress small cells when required.", payload: `{
+  { method: "POST", category: "Enrollment", path: "/ingestion/enrollment", scope: "enrollment.write", description: "Submit aggregate enrolment counts by academic year, grade, stream and gender. Suppress small cells when required.", schemaNotes: ["Required: sourceSnapshotId, academicYearId, asOfDate and grades.", "Each grade requires gradeCode, genderCode and enrolledCount; optional fields include schoolLevel, streamCode, activeCount and withdrawnCount.", "For a suppressed count, set isSuppressed to true and enrolledCount to null. A non-suppressed count cannot be null."], payload: `{
   "contractVersion": 1,
   "idempotencyKey": "enrollment-2026-01-15",
   "sourceSnapshotId": "snapshot-2026-01-15",
@@ -32,7 +40,7 @@ const endpoints: Endpoint[] = [
     "enrolledCount": 32
   }]
 }` },
-  { method: "POST", path: "/ingestion/attendance", scope: "attendance.write", description: "Submit aggregate daily learner attendance counts by grade and stream.", payload: `{
+  { method: "POST", category: "Attendance", path: "/ingestion/attendance", scope: "attendance.write", description: "Submit aggregate daily learner attendance counts by grade and stream.", schemaNotes: ["Required: academicYearId, attendanceDate, gradeCode, enrolledCount, presentCount and absentCount.", "streamCode defaults to an empty string; lateCount, excusedCount and unknownCount default to zero.", "presentCount + absentCount + unknownCount cannot exceed enrolledCount; lateCount cannot exceed presentCount."], payload: `{
   "contractVersion": 1,
   "idempotencyKey": "attendance-2026-01-15-grade-1",
   "academicYearId": "AY-2026",
@@ -46,7 +54,7 @@ const endpoints: Endpoint[] = [
   "excusedCount": 0,
   "unknownCount": 0
 }` },
-  { method: "POST", path: "/ingestion/staff", scope: "staff.write", description: "Submit staff totals by category, employment status and gender, with suppression fields where needed.", payload: `{
+  { method: "POST", category: "Staff", path: "/ingestion/staff", scope: "staff.write", description: "Submit staff totals by category, employment status and gender, with suppression fields where needed.", schemaNotes: ["Required: sourceSnapshotId, academicYearId, asOfDate and categories.", "Each category requires categoryCode, employmentStatus, genderCode and staffCount.", "Use isSuppressed plus a null staffCount for withheld values; do not use zero to represent suppression."], payload: `{
   "contractVersion": 1,
   "idempotencyKey": "staff-2026-01-15",
   "sourceSnapshotId": "staff-snapshot-2026-01-15",
@@ -59,7 +67,7 @@ const endpoints: Endpoint[] = [
     "staffCount": 12
   }]
 }` },
-  { method: "POST", path: "/ingestion/staff-attendance", scope: "staff.write", description: "Submit daily staff attendance totals by staff category.", payload: `{
+  { method: "POST", category: "Staff", path: "/ingestion/staff-attendance", scope: "staff.write", description: "Submit daily staff attendance totals by staff category.", schemaNotes: ["Required: attendanceDate, staffCategoryCode, totalCount, presentCount and absentCount.", "onLeaveCount and unknownCount default to zero.", "Present, absent, on leave and unknown totals together cannot exceed totalCount."], payload: `{
   "contractVersion": 1,
   "idempotencyKey": "staff-attendance-2026-01-15-teacher",
   "attendanceDate": "2026-01-15",
@@ -70,7 +78,7 @@ const endpoints: Endpoint[] = [
   "onLeaveCount": 0,
   "unknownCount": 0
 }` },
-  { method: "POST", path: "/ingestion/fee-structures", scope: "finance.write", description: "Submit a school fee structure, its effective dates and fee items.", payload: `{
+  { method: "POST", category: "Finance", path: "/ingestion/fee-structures", scope: "finance.write", description: "Submit a school fee structure, its effective dates and fee items.", schemaNotes: ["Required: sourceRecordId, academicYearId, code, name, status, effectiveFrom and at least one item.", "Each item needs itemCode, description and amount. Amounts are non-negative decimal strings with at most two decimal places.", "effectiveTo is optional or null and cannot be earlier than effectiveFrom."], payload: `{
   "contractVersion": 1,
   "idempotencyKey": "fees-2026-term-1",
   "sourceRecordId": "fee-structure-2026-term-1",
@@ -83,7 +91,7 @@ const endpoints: Endpoint[] = [
   "effectiveTo": null,
   "items": [{ "itemCode": "TUITION", "description": "Tuition", "amount": "1000.00", "isMandatory": true }]
 }` },
-  { method: "POST", path: "/ingestion/finance/transactions", scope: "finance.transactions.write", description: "Submit a payment, refund, reversal or charge. Do not send names or account credentials; use an approved hashed learner reference if needed.", payload: `{
+  { method: "POST", category: "Finance", path: "/ingestion/finance/transactions", scope: "finance.transactions.write", description: "Submit a payment, refund, reversal or charge. Do not send names or account credentials; use an approved hashed learner reference if needed.", schemaNotes: ["Required: externalTransactionId, academicYearId, transactionType, amount, status and occurredAt.", "amount is a decimal string. studentReferenceHash, feeStructureSourceRecordId, paymentChannel and correlationId are optional.", "Allowed transaction types: PAYMENT, REFUND, REVERSAL or CHARGE."], payload: `{
   "contractVersion": 1,
   "idempotencyKey": "transaction-txn-123",
   "externalTransactionId": "txn-123",
@@ -96,7 +104,7 @@ const endpoints: Endpoint[] = [
   "status": "CONFIRMED",
   "occurredAt": "2026-01-15T09:00:00Z"
 }` },
-  { method: "POST", path: "/ingestion/finance/summaries", scope: "finance.write", description: "Submit period totals for expected fees, collections, refunds, reversals and outstanding amounts.", payload: `{
+  { method: "POST", category: "Finance", path: "/ingestion/finance/summaries", scope: "finance.write", description: "Submit period totals for expected fees, collections, refunds, reversals and outstanding amounts.", schemaNotes: ["Required: sourceRecordId, academicYearId, periodStart, periodEnd, all five amount fields and reportedAt.", "Money fields are decimal strings or null; currency defaults to KES.", "periodEnd must be on or after periodStart."], payload: `{
   "contractVersion": 1,
   "idempotencyKey": "finance-summary-2026-01",
   "sourceRecordId": "finance-summary-2026-01",
@@ -122,20 +130,26 @@ function CopyButton({ value }: { value: string }) {
   return <button type="button" className="public-copy-button" onClick={copy} aria-label={copied ? "Copied" : "Copy code"}>{copied ? <Check size={15} /> : <Copy size={15} />}{copied ? "Copied" : "Copy"}</button>;
 }
 
-export function ApiReferenceClient() {
+export function ApiReferenceClient({ apiBase }: { apiBase: string }) {
   const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("ALL");
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return query ? endpoints.filter((endpoint) => `${endpoint.path} ${endpoint.scope} ${endpoint.description} ${endpoint.payload}`.toLowerCase().includes(query)) : endpoints;
-  }, [search]);
+    return endpoints.filter((endpoint) => {
+      const matchesCategory = category === "ALL" || endpoint.category === category;
+      const searchable = `${endpoint.path} ${endpoint.scope} ${endpoint.description} ${endpoint.payload} ${endpoint.schemaNotes.join(" ")}`.toLowerCase();
+      return matchesCategory && (!query || searchable.includes(query));
+    });
+  }, [category, search]);
   return <>
-    <label className="public-docs-search"><Search size={18} /><span className="sr-only">Search endpoints</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search endpoints, fields, scopes…" /></label>
+    <div className="public-api-filters"><label className="public-docs-search"><Search size={18} /><span className="sr-only">Search endpoints</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search routes, fields, scopes…" /></label><label className="public-api-category-filter"><span>Data group</span><select value={category} onChange={(event) => setCategory(event.target.value)}><option value="ALL">All groups</option><option value="Registry">Registry</option><option value="Attendance">Attendance</option><option value="Enrollment">Enrollment</option><option value="Staff">Staff</option><option value="Finance">Finance</option></select></label></div>
     <p className="public-search-count" aria-live="polite">{filtered.length} endpoint{filtered.length === 1 ? "" : "s"} shown</p>
     <div className="public-endpoint-list">
       {filtered.map((endpoint) => <article className="public-endpoint-card" key={endpoint.path}>
-        <div className="public-endpoint-heading"><div><span className="public-method">{endpoint.method}</span><code>{endpoint.path}</code></div><span className="public-scope">Scope: {endpoint.scope}</span></div>
+        <div className="public-endpoint-heading"><div><span className="public-method">{endpoint.method}</span><code>{endpoint.path}</code><span className="public-endpoint-category">{endpoint.category}</span></div><span className="public-scope">Scope: {endpoint.scope}</span></div>
+        <div className="public-endpoint-url"><span>Request URL</span><code>{apiBase}{endpoint.path}</code></div>
         <p>{endpoint.description}</p>
-        <details><summary>Request fields and example</summary><p>Required base fields: <code>contractVersion</code> and a unique <code>idempotencyKey</code>. The remaining fields follow the sample and schema for this operation.</p><div className="public-code-wrap"><CopyButton value={endpoint.payload} /><pre><code>{endpoint.payload}</code></pre></div></details>
+        <details><summary>Schema notes and request example</summary><div className="public-endpoint-schema"><p>Every write also requires <code>contractVersion</code> (currently <code>1</code>) and a unique <code>idempotencyKey</code>.</p><ul>{endpoint.schemaNotes.map((note) => <li key={note}>{note}</li>)}</ul></div><div className="public-code-wrap"><CopyButton value={endpoint.payload} /><pre><code>{endpoint.payload}</code></pre></div></details>
       </article>)}
       {!filtered.length && <div className="public-empty-search">No endpoint matches that search. Try a route name, field, or scope.</div>}
     </div>
