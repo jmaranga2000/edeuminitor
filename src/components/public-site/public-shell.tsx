@@ -2,6 +2,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { ArrowUpRight, BookOpenCheck } from "lucide-react";
 import { PwaInstallButton } from "@/components/pwa/pwa-components";
+import { PublicMobileNav } from "@/components/public-site/mobile-nav";
 
 const links = [
   { href: "/about", label: "About" },
@@ -23,13 +24,7 @@ export function PublicHeader() {
           {links.map((link) => <Link href={link.href} key={link.href}>{link.label}</Link>)}
         </nav>
         <div className="public-header-actions"><PwaInstallButton /><Link className="public-login-link" href="/login">Government portal sign in <ArrowUpRight size={15} /></Link></div>
-        <details className="public-mobile-nav">
-          <summary aria-label="Open navigation"><span /><span /><span /></summary>
-          <nav aria-label="Mobile navigation">
-            {links.map((link) => <Link href={link.href} key={link.href}>{link.label}</Link>)}
-            <Link href="/login">Government portal sign in</Link>
-          </nav>
-        </details>
+        <PublicMobileNav links={links} />
       </div>
     </header>
   );
