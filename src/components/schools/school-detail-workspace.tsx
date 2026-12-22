@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { SchoolRegistryRecordSchema, type SchoolRegistryRecord } from "@/shared/contracts/index";
 import { sessionFetch } from "@/lib/session-fetch";
+import { SchoolDataSections } from "./school-data-sections";
 
 const levelNames: Record<string, string> = {
   EARLY_CHILDHOOD: "Early childhood / kindergarten",
@@ -155,6 +156,7 @@ export function SchoolDetailWorkspace({ id }: { id: string }) {
             </dl>
           </section>
         </div>
+        <SchoolDataSections schoolId={school.id} />
       </> : null}
     </main>
   );

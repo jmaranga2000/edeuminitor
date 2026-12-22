@@ -307,6 +307,25 @@ h1, h2, h3 { color: #14263b; }
 .school-detail-field dd a { color: #0d8278; text-decoration: none; }
 .school-detail-field dd a:hover { text-decoration: underline; }
 .school-detail-loading { padding: 1.25rem; color: #718096; }
+.school-data-sections { display: grid; gap: 1rem; min-width: 0; }
+.school-data-tabs { display: flex; gap: .35rem; overflow-x: auto; padding: .4rem; border: 1px solid #e1e8ee; border-radius: .85rem; background: #f8fafc; }
+.school-data-tab { flex: 0 0 auto; min-height: 2.5rem; padding: .6rem .9rem; border: 1px solid transparent; border-radius: .65rem; background: transparent; color: #52647a; font: inherit; font-size: .84rem; font-weight: 700; cursor: pointer; }
+.school-data-tab:hover { background: #fff; color: #0d7069; }
+.school-data-tab.is-active { border-color: #cde7e3; background: #fff; color: #08796f; box-shadow: 0 2px 6px rgb(16 29 45 / 5%); }
+.school-data-panel { min-width: 0; }
+.school-data-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: .8rem; padding: 0 1.25rem 1.25rem; }
+.school-data-stat { min-height: 0; gap: .25rem; padding: 1rem; }
+.school-data-stat strong { margin: .3rem 0; font-size: clamp(1.3rem, 3vw, 1.8rem); }
+.school-data-message { margin: 0; padding: 1rem 1.25rem; color: #718096; font-size: .88rem; }
+.school-data-footnote { margin: 0; padding: 0 1.25rem 1.1rem; color: #718096; font-size: .78rem; line-height: 1.5; }
+.school-data-table { min-width: 760px; }
+.school-attendance-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); align-items: end; gap: .8rem; padding: 0 1.25rem 1rem; }
+.school-attendance-filters label { display: grid; gap: .35rem; color: #52647a; font-size: .75rem; font-weight: 750; }
+.school-attendance-filters input, .school-attendance-filters select { width: 100%; min-height: 2.65rem; padding: .55rem .7rem; border: 1px solid #d9e2eb; border-radius: .65rem; background: #fff; color: #25394e; font: inherit; font-size: .84rem; }
+.school-attendance-range { grid-column: 1 / -1; margin: 0; color: #718096; font-size: .78rem; }
+.school-fee-structures-heading { margin-top: .5rem; border-top: 1px solid #edf1f5; }
+.school-fee-structures-heading h3 { margin: 0; color: #1c3046; font-size: .94rem; }
+.school-fee-structures-heading p { margin: .3rem 0 0; color: #78889a; font-size: .8rem; }
 @media (max-width: 640px) {
   .school-detail-fields { grid-template-columns: minmax(0, 1fr); }
   .school-detail-workspace .workspace-heading { align-items: stretch; flex-direction: column; }
