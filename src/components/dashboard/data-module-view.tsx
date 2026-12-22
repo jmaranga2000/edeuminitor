@@ -6,7 +6,7 @@ import { sessionFetch } from "@/lib/session-fetch";
 export type DataModuleColumn = {
   key: string;
   label: string;
-  format?: "date" | "number" | "status" | "list";
+  format?: "date" | "number" | "status" | "list" | "grades";
 };
 
 type DataModuleViewProps = {
@@ -32,6 +32,21 @@ function displayValue(value: unknown, format?: DataModuleColumn["format"]): stri
     return Number.isNaN(date.getTime()) ? String(value) : new Intl.DateTimeFormat("en-KE", { dateStyle: "medium", timeStyle: String(value).includes("T") ? "short" : undefined }).format(date);
   }
   if (format === "number" && typeof value === "number") return new Intl.NumberFormat("en-KE").format(value);
+  if (format === "grades") {
+    if (!Array.isArray(value) || value.length === 0) return "No active learners";
+    const totals = new Map<string, { count: number; withheld: boolean }>();
+    for (const item of value) {
+      const grade = asRow(item);
+      const code = typeof grade.gradeCode === "string" ? grade.gradeCode : "Unassigned";
+      const aggregate = totals.get(code) ?? { count: 0, withheld: false };
+      if (grade.isSuppressed === true || typeof grade.enrolledCount !== "number") aggregate.withheld = true;
+      else aggregate.count += grade.enrolledCount;
+      totals.set(code, aggregate);
+    }
+    return [...totals.entries()].sort(([left], [right]) => left.localeCompare(right))
+      .map(([grade, aggregate]) => `${grade}: ${aggregate.withheld ? "withheld" : new Intl.NumberFormat("en-KE").format(aggregate.count)}`)
+      .join(" · ");
+  }
   if (format === "list" || Array.isArray(value)) {
     return Array.isArray(value) ? value.map((item) => displayValue(item)).join(", ") || "None" : String(value);
   }

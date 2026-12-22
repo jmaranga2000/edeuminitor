@@ -13,6 +13,7 @@ export default function StudentsPage() {
       { key: "asOfDate", label: "As of", format: "date" },
       { key: "academicYearId", label: "Academic year" },
       { key: "totalEnrolledCount", label: "Enrolled learners", format: "number" },
+      { key: "grades", label: "Learners by grade", format: "grades" },
       { key: "status", label: "Status", format: "status" },
       { key: "sourceSystem", label: "Source" },
     ]}

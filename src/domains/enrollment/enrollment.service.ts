@@ -46,7 +46,7 @@ export class EnrollmentService {
   async listSnapshots(query: MonitoringListQuery, actor: GovernmentPrincipal) {
     const criteria = filter(query, actor);
     const [items, total] = await Promise.all([
-      EnrollmentSnapshotModel.find(criteria).select("-grades").sort({ asOfDate: -1, _id: -1 })
+      EnrollmentSnapshotModel.find(criteria).sort({ asOfDate: -1, _id: -1 })
         .skip((query.page - 1) * query.pageSize).limit(query.pageSize).lean().exec(),
       EnrollmentSnapshotModel.countDocuments(criteria).exec(),
     ]);
