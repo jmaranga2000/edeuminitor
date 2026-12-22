@@ -533,6 +533,7 @@ h1, h2, h3 { color: #14213a; letter-spacing: -.025em; }
 .public-flag-mark i:nth-child(1) { background: #141b27; }.public-flag-mark i:nth-child(2) { background: #c9303b; }.public-flag-mark i:nth-child(3) { background: #13754b; }
 .public-header-inner { display: flex; width: min(100% - 3rem, 1260px); min-height: 76px; align-items: center; justify-content: space-between; gap: 1.4rem; margin: 0 auto; }
 .public-brand { display: inline-flex; min-width: max-content; align-items: center; gap: .72rem; color: #152341; text-decoration: none; }
+.public-brand-logo { display: block; width: 250px; height: auto; max-width: 100%; object-fit: contain; }
 .public-brand-icon { display: inline-grid; width: 2.6rem; height: 2.6rem; flex: none; place-items: center; border-radius: .86rem; background: linear-gradient(145deg, #6b98ff, #285bd8 74%); color: white; box-shadow: 0 8px 18px rgb(37 88 216 / 19%); }
 .public-gov-mark { position: relative; overflow: hidden; border: 1px solid #d9e2f0; background: linear-gradient(145deg, #f8faff, #e8eef9); color: #1d376b; box-shadow: 0 5px 13px rgb(24 46 91 / 9%); }
 .public-gov-mark > i { position: absolute; right: .65rem; bottom: .4rem; left: .65rem; height: 2px; border-radius: 2px; background: #bf2d3b; }
@@ -823,6 +824,8 @@ h1, h2, h3 { color: #14213a; letter-spacing: -.025em; }
 }
 @media (max-width: 760px) {
   .public-header-inner, .public-footer { width: min(100% - 1.8rem, 1260px); }
+  .public-header-inner { gap: .55rem; }
+  .public-brand-logo { width: 190px; }
   .public-government-bar { min-height: 1.85rem; padding-inline: .9rem; }
   .public-government-bar > div { gap: .38rem; font-size: .54rem; }
   .public-government-service { display: none; }
@@ -858,6 +861,10 @@ h1, h2, h3 { color: #14213a; letter-spacing: -.025em; }
   .public-scope { padding-left: .2rem; }
   .public-note-panel { grid-template-columns: auto minmax(0, 1fr); }
   .public-note-panel a { grid-column: 2; }
+}
+@media (max-width: 380px) {
+  .public-brand-logo { width: 165px; }
+  .public-header-actions .pwa-install-button { display: none; }
 }
 @media (max-width: 520px) {
   .public-capability-grid, .public-flow-steps, .public-principle-grid, .public-integration-flow, .public-integration-columns, .public-developer-resource-grid, .public-api-overview-grid, .public-api-footnotes > div { grid-template-columns: minmax(0, 1fr); }

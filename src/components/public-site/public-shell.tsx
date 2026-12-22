@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { ArrowUpRight, BookOpenCheck, Shield } from "lucide-react";
+import Image from "next/image";
+import { ArrowUpRight, BookOpenCheck } from "lucide-react";
 import { PwaInstallButton } from "@/components/pwa/pwa-components";
 
 const links = [
@@ -16,8 +17,7 @@ export function PublicHeader() {
       <div className="public-government-bar"><div><span className="public-flag-mark" aria-hidden="true"><i /><i /><i /></span><span>Government of Kenya</span><span className="public-government-divider">·</span><span>Ministry of Education</span></div><span className="public-government-service">National education monitoring</span></div>
       <div className="public-header-inner">
         <Link className="public-brand" href="/" aria-label="Ministry of Education EduMonitor home">
-          <span className="public-brand-icon public-gov-mark" aria-hidden="true"><Shield size={25} strokeWidth={1.8} /><i /><b /></span>
-          <span><strong>EduMonitor</strong><small>Ministry of Education · Republic of Kenya</small></span>
+          <Image className="public-brand-logo" src="/education.png" alt="" width={510} height={103} priority />
         </Link>
         <nav className="public-desktop-nav" aria-label="Main navigation">
           {links.map((link) => <Link href={link.href} key={link.href}>{link.label}</Link>)}
