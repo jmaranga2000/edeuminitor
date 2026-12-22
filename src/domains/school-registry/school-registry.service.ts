@@ -458,13 +458,24 @@ export class SchoolRegistryService {
       if (!(["DRAFT", "REJECTED"] as string[]).includes(school.approvalStatus)) {
         throw new ConflictException("Only draft or rejected registrations can be submitted.");
       }
-      if (!school.physicalAddress || school.physicalAddress.trim().length < 5 ||
-        school.instructionMode === "NOT_RECORDED" || !school.levels.length || !school.location ||
-        !school.countyId || !school.subCountyId || !school.wardId) {
-        throw new BadRequestException("Address, active geography, operating mode, school level, and an in-ward GPS coordinate are required before review.");
+      const missingRequirements: string[] = [];
+      if (!school.physicalAddress || school.physicalAddress.trim().length < 5) missingRequirements.push("physical address");
+      if (!school.countyId || !school.subCountyId || !school.wardId) missingRequirements.push("active county, constituency, and ward");
+      if (!school.instructionMode || school.instructionMode === "NOT_RECORDED") missingRequirements.push("operating mode");
+      if (!Array.isArray(school.levels) || !school.levels.length) missingRequirements.push("school level");
+      if (!school.location) missingRequirements.push("GPS coordinate");
+      if (missingRequirements.length) {
+        throw new BadRequestException(
+          "Complete these required details before review: " + missingRequirements.join(", ") +
+          ". Wait for the EduCBE profile sync or fill them in manually.",
+        );
       }
-      await this.assertActiveGeography(school.countyId, school.subCountyId, school.wardId, session);
-      if (!await this.isLocationInsideWard(school.wardId, school.location.coordinates, session)) {
+      const { countyId, subCountyId, wardId, location } = school;
+      if (!countyId || !subCountyId || !wardId || !location) {
+        throw new BadRequestException("School location details are incomplete.");
+      }
+      await this.assertActiveGeography(countyId, subCountyId, wardId, session);
+      if (!await this.isLocationInsideWard(wardId, location.coordinates, session)) {
         throw new BadRequestException("School GPS coordinates are outside the active ward boundary.");
       }
       await SchoolModel.updateOne({ _id: id, approvalStatus: school.approvalStatus }, { $set: {
