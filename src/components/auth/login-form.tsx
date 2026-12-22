@@ -5,7 +5,6 @@ import { useState, type FormEvent } from "react";
 type LoginResult = {
   returnTo?: string;
   mustChangePassword?: boolean;
-  mfaSetupRequired?: boolean;
 };
 
 function errorMessage(body: unknown, status: number): string {
@@ -25,10 +24,9 @@ function errorMessage(body: unknown, status: number): string {
   return "Sign-in could not be completed. Check your details and try again.";
 }
 
-export function LoginForm({ returnTo = "/schools" }: { returnTo?: string }) {
+export function LoginForm({ returnTo }: { returnTo?: string }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [totpCode, setTotpCode] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -44,8 +42,7 @@ export function LoginForm({ returnTo = "/schools" }: { returnTo?: string }) {
         body: JSON.stringify({
           email,
           password,
-          ...(totpCode ? { totpCode } : {}),
-          returnTo,
+          ...(returnTo ? { returnTo } : {}),
         }),
       });
       const body: unknown = await response.json().catch(() => null);
@@ -54,7 +51,7 @@ export function LoginForm({ returnTo = "/schools" }: { returnTo?: string }) {
         return;
       }
       const result = body as LoginResult;
-      if (result.mustChangePassword || result.mfaSetupRequired) {
+      if (result.mustChangePassword) {
         window.location.assign("/security/setup");
         return;
       }
@@ -90,19 +87,6 @@ export function LoginForm({ returnTo = "/schools" }: { returnTo?: string }) {
           maxLength={1024}
           value={password}
           onChange={(event) => setPassword(event.target.value)}
-        />
-      </label>
-      <label>
-        Authenticator code <span className="optional-label">Optional for accounts with MFA</span>
-        <input
-          type="text"
-          name="totpCode"
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          pattern="[0-9]{6}"
-          maxLength={6}
-          value={totpCode}
-          onChange={(event) => setTotpCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
         />
       </label>
       {error && <div className="notice notice-error" role="alert">{error}</div>}

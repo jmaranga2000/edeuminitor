@@ -60,14 +60,14 @@ const services = {
 const LoginSchema = z.object({
   email: z.string().trim().email().max(320),
   password: z.string().min(1).max(1024),
-  totpCode: z.string().regex(/^\d{6}$/).optional(),
   returnTo: z.string().max(2048).optional(),
+}).strict();
+const DeveloperRegistrationSchema = z.object({
+  email: z.string().trim().email().max(320),
+  password: z.string().min(12).max(128),
 }).strict();
 const ChangePasswordSchema = z.object({
   newPassword: z.string().min(12).max(128),
-}).strict();
-const MfaVerificationSchema = z.object({
-  code: z.string().regex(/^\d{6}$/),
 }).strict();
 const DeveloperSandboxEndpointSchema = z.enum([
   "school-profile",
@@ -91,6 +91,7 @@ type ApiRoute = {
   path: RegExp;
   public?: boolean;
   permission?: string;
+  permissionAny?: string[];
   machineScope?: string;
   publishOutbox?: boolean;
   handle: (context: ApiContext, match: RegExpMatchArray) => Promise<unknown> | unknown;
@@ -293,19 +294,10 @@ async function authorize(context: ApiContext, route: ApiRoute): Promise<void> {
 
   const path = context.path;
   const isPasswordSetup = path === "auth/change-password";
-  const isMfaSetup = path === "auth/mfa/setup" || path === "auth/mfa/verify";
   const isSession = path === "auth/session";
   const isLogout = path === "auth/logout";
   if (context.session?.mustChangePassword && !(isPasswordSetup || isSession || isLogout)) {
     throw new ForbiddenException("Change the temporary password before using the portal.");
-  }
-  if (context.session?.mfaRequired && !(isPasswordSetup || isMfaSetup || isSession || isLogout)) {
-    throw new ForbiddenException("Complete authenticator verification before using the portal.");
-  }
-  if (context.session && route.permission &&
-    ["users.manage", "integrations.manage", "platform.configuration.manage"].includes(route.permission) &&
-    !context.session.mfaVerified) {
-    throw new ForbiddenException("This administrative action requires an MFA-verified session.");
   }
   if (context.session && ["POST", "PUT", "PATCH", "DELETE"].includes(context.request.method.toUpperCase())) {
     const expectedOrigin = process.env.GOVERNMENT_PORTAL_ORIGIN;
@@ -321,10 +313,33 @@ async function authorize(context: ApiContext, route: ApiRoute): Promise<void> {
   if (route.permission && !parsed.data.permissions.includes(route.permission)) {
     throw new ForbiddenException("The principal does not have the required permission.");
   }
+  if (route.permissionAny?.length && !route.permissionAny.some((permission) => parsed.data.permissions.includes(permission))) {
+    throw new ForbiddenException("The principal does not have the required permission.");
+  }
 }
 
 function routes(): ApiRoute[] {
   return [
+    {
+      method: "POST", path: /^developer-auth\/register$/, public: true,
+      handle: async (context) => {
+        assertPortalOrigin(context.request);
+        const parsed = DeveloperRegistrationSchema.safeParse(await context.jsonBody());
+        if (!parsed.success) throw new BadRequestException(parsed.error.flatten());
+        const previousSession = readCookie(context.request.headers.get("cookie"), "edumonitor_session");
+        if (previousSession) await services.auth.logout(previousSession);
+        const result = await services.auth.registerDeveloper(
+          parsed.data.email,
+          parsed.data.password,
+          requestIp(context.request),
+          userAgent(context.request),
+        );
+        setSession(context, result);
+        setNoStore(context);
+        context.status = 201;
+        return { returnTo: "/developers/sandbox" };
+      },
+    },
     {
       method: "POST", path: /^auth\/login$/, public: true,
       handle: async (context) => {
@@ -336,7 +351,6 @@ function routes(): ApiRoute[] {
         const result = await services.auth.login(
           parsed.data.email,
           parsed.data.password,
-          parsed.data.totpCode,
           parsed.data.returnTo,
           requestIp(context.request),
           userAgent(context.request),
@@ -346,7 +360,6 @@ function routes(): ApiRoute[] {
         return {
           returnTo: result.returnTo,
           mustChangePassword: result.mustChangePassword,
-          mfaSetupRequired: result.mfaSetupRequired,
         };
       },
     },
@@ -367,9 +380,6 @@ function routes(): ApiRoute[] {
           csrfToken: context.session.csrfToken,
           expiresAt: context.session.expiresAt,
           mustChangePassword: context.session.mustChangePassword,
-          mfaSetupRequired: context.session.mfaSetupRequired,
-          mfaRequired: context.session.mfaRequired,
-          mfaVerified: context.session.mfaVerified,
         };
       },
     },
@@ -386,33 +396,7 @@ function routes(): ApiRoute[] {
         );
         setSession(context, result);
         setNoStore(context);
-        return { mustChangePassword: false, mfaSetupRequired: result.mfaSetupRequired };
-      },
-    },
-    {
-      method: "POST", path: /^auth\/mfa\/setup$/,
-      handle: async (context) => {
-        const result = await services.auth.beginMfaEnrollment(
-          readCookie(context.request.headers.get("cookie"), "edumonitor_session"),
-        );
-        setNoStore(context);
-        return result;
-      },
-    },
-    {
-      method: "POST", path: /^auth\/mfa\/verify$/,
-      handle: async (context) => {
-        const parsed = MfaVerificationSchema.safeParse(await context.jsonBody());
-        if (!parsed.success) throw new ForbiddenException(parsed.error.flatten());
-        const result = await services.auth.verifyMfaEnrollment(
-          readCookie(context.request.headers.get("cookie"), "edumonitor_session"),
-          parsed.data.code,
-          requestIp(context.request),
-          userAgent(context.request),
-        );
-        setSession(context, result);
-        setNoStore(context);
-        return { mfaVerified: true };
+        return { mustChangePassword: false };
       },
     },
     {
@@ -603,7 +587,7 @@ function routes(): ApiRoute[] {
     },
 
     {
-      method: "POST", path: /^developer-sandbox\/validate$/, permission: "integrations.manage",
+      method: "POST", path: /^developer-sandbox\/validate$/, permissionAny: ["developers.sandbox", "integrations.manage"],
       handle: async (context) => {
         context.status = 200;
         const contentLength = Number(context.request.headers.get("content-length") ?? 0);

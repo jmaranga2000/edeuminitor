@@ -148,8 +148,6 @@ export class AdminUsersService {
             passwordHash,
             mustChangePassword: true,
             passwordChangedAt: null,
-            mfaSecretCiphertext: null,
-            mfaEnrolledAt: null,
           },
           $inc: { authSessionVersion: 1 },
         },
@@ -164,10 +162,10 @@ export class AdminUsersService {
         outcome: "SUCCESS",
         sourceIp: isIP(meta.sourceIp) ? meta.sourceIp : null,
         userAgent: meta.userAgent.slice(0, 512),
-        details: { mfaReset: true },
+        details: {},
       }], { session });
     });
-    return { id: userId, temporaryPassword, mustChangePassword: true, mfaReset: true };
+    return { id: userId, temporaryPassword, mustChangePassword: true };
   }
 
   private assertRoleDelegation(roleCodes: string[], actor: GovernmentPrincipal): void {

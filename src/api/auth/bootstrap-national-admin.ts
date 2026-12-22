@@ -47,7 +47,7 @@ async function bootstrap(): Promise<void> {
     console.info("Created the initial national administrator.");
     console.info("Email: " + email);
     console.info("Temporary password (shown once): " + temporaryPassword);
-    console.info("The user must change this password and enroll an authenticator at first sign-in.");
+    console.info("The user must change this password at first sign-in.");
   } finally {
     await closeMongo();
   }

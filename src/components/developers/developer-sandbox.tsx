@@ -53,7 +53,7 @@ function readCsrfCookie(): string | null {
   try { return decodeURIComponent(item.slice("edumonitor_csrf=".length)); } catch { return null; }
 }
 
-export function DeveloperSandbox() {
+export function DeveloperSandbox({ canManageIntegrations }: { canManageIntegrations: boolean }) {
   const [endpointKey, setEndpointKey] = useState<EndpointKey>("enrollment");
   const selected = endpoints.find((endpoint) => endpoint.key === endpointKey) ?? endpoints[2]!;
   const [payload, setPayload] = useState(() => JSON.stringify(selected.sample, null, 2));
@@ -114,6 +114,6 @@ export function DeveloperSandbox() {
     {requestError && <div className="developer-sandbox-error" role="alert"><AlertCircle size={17} /><span>{requestError}</span></div>}
     {result && <section className={`developer-sandbox-result ${result.valid ? "is-valid" : "is-invalid"}`} aria-live="polite"><div className="developer-sandbox-result-heading">{result.valid ? <CheckCircle2 size={19} /> : <AlertCircle size={19} />}<strong>{result.valid ? "Contract validation passed" : `Found ${result.issues.length} validation issue${result.issues.length === 1 ? "" : "s"}`}</strong><span>{selected.name}</span></div>{result.valid ? <p>Payload matches the current server-side schema. This check did not issue a token, call an ingestion route, or write data.</p> : <ul>{result.issues.map((issue, index) => <li key={`${issue.path}-${index}`}><code>{issue.path || "payload"}</code><span>{issue.message}</span></li>)}</ul>}</section>}
     <section className="developer-sandbox-boundary"><ShieldCheck size={18} /><div><strong>Isolated contract validation</strong><p>The authenticated sandbox endpoint validates against EduMonitor’s schemas and does not contact production ingestion services or persist the submitted payload.</p></div></section>
-    <section className="developer-sandbox-next"><div><span className="developer-sandbox-next-icon"><CircleHelp size={18} /></span><div><strong>Ready to request production access?</strong><p>After your school is approved, an authorized integration administrator provisions the school connection. A reviewer must approve the pending integration before it can request normal production scopes.</p></div></div><Link className="public-button public-button-primary" href="/integrations">Open Integrations <ArrowRight size={15} /></Link></section>
+    <section className="developer-sandbox-next"><div><span className="developer-sandbox-next-icon"><CircleHelp size={18} /></span><div><strong>Ready to request production access?</strong><p>After your school is approved, an authorized integration administrator provisions the school connection. A reviewer must approve the pending integration before it can request normal production scopes.</p></div></div>{canManageIntegrations ? <Link className="public-button public-button-primary" href="/integrations">Open Integrations <ArrowRight size={15} /></Link> : <Link className="public-button public-button-primary" href="/schools/integration-guide">Read approval guide <ArrowRight size={15} /></Link>}</section>
   </div>;
 }

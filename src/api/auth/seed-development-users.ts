@@ -145,7 +145,6 @@ async function seedDevelopmentUsers(): Promise<void> {
 
     console.info("Development account seed complete. Created: " + createdCount + "; skipped: " + skippedCount + ".");
     console.info("All seeded users must change their temporary password at first sign-in.");
-    console.info("National and integration administrators must also enroll an authenticator.");
   } finally {
     await closeMongo();
   }

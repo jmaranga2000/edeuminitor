@@ -51,6 +51,12 @@ const roles = [
     permissions: ["integrations.read", "integrations.manage", "audit.read"],
   },
   {
+    code: "DEVELOPER",
+    name: "Developer",
+    description: "Authenticated access to the guarded developer contract sandbox.",
+    permissions: ["developers.sandbox"],
+  },
+  {
     code: "AUDITOR",
     name: "Auditor",
     description: "Read-only audit and reporting access.",

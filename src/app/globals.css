@@ -110,6 +110,13 @@ h1 { max-width: 700px; margin: .9rem 0 1rem; font-size: clamp(2.2rem, 6vw, 4.4re
 .auth-shell { width: min(100%, 920px); }
 .auth-panel { width: min(100%, 640px); margin: auto 0; padding: clamp(2rem, 6vw, 4rem) 0; }
 .auth-panel h1 { font-size: clamp(2rem, 6vw, 3.6rem); }
+.auth-back-home { display: inline-flex; width: max-content; align-items: center; gap: .4rem; margin-bottom: 1.2rem; padding: .55rem .7rem; border: 1px solid #d8e2ee; border-radius: .65rem; background: #fff; color: #315581; font-size: .75rem; font-weight: 800; text-decoration: none; }
+.auth-back-home:hover { border-color: #adc5df; background: #f5f9fc; }
+.auth-account-switch { margin: .15rem 0; color: #647790; font-size: .83rem; line-height: 1.6; }
+.auth-account-switch a, .auth-developer-links a { color: #2858bf; font-weight: 800; text-decoration: none; }
+.auth-account-switch a:hover, .auth-developer-links a:hover { text-decoration: underline; }
+.auth-developer-links { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem; margin-top: 1.2rem; padding-top: 1rem; border-top: 1px solid #e7edf3; color: #718097; font-size: .76rem; }
+.auth-field-help { color: #78889c; font-size: .72rem; font-weight: 500; }
 .auth-login-button { display: inline-flex; align-items: center; justify-content: center; margin: .8rem 0; color: white; text-decoration: none; }
 .portal-shell { min-height: 100dvh; }
 .portal-header { display: flex; align-items: center; justify-content: space-between; gap: 1.2rem; padding: .8rem clamp(1rem, 3vw, 2.4rem); border-bottom: 1px solid var(--line); background: white; }
@@ -987,7 +994,8 @@ h1, h2, h3 { color: #14213a; letter-spacing: -.025em; }
 .developer-hero-notice-icon, .developer-reference-links > div > span { display: grid; width: 2.55rem; height: 2.55rem; flex: none; place-items: center; border: 1px solid #d4e0fa; border-radius: .75rem; background: #e7efff; color: #285bd8; }
 .developer-hero-notice strong { color: #284577; font-size: .77rem; }
 .developer-hero-notice p { margin: .25rem 0 0; color: #617493; font-size: .68rem; line-height: 1.6; }
-.developer-hero-notice > a { display: inline-flex; align-items: center; gap: .3rem; color: #2858bf; font-size: .64rem; font-weight: 800; text-decoration: none; white-space: nowrap; }
+.developer-hero-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+.developer-hero-actions .public-button { min-height: 2.4rem; padding: .55rem .7rem; font-size: .64rem; white-space: nowrap; }
 .developer-journey-section, .developer-capabilities-section { margin-top: 2.4rem; }
 .developer-section-heading { display: flex; justify-content: space-between; align-items: end; gap: 1rem; margin-bottom: .9rem; }
 .developer-section-heading h2 { margin: .38rem 0 0; color: #1b3052; font-size: clamp(1.25rem, 2.5vw, 1.8rem); letter-spacing: -.045em; }
@@ -1113,7 +1121,7 @@ h1, h2, h3 { color: #14213a; letter-spacing: -.025em; }
 }
 @media (max-width: 700px) {
   .developer-hero-notice { grid-template-columns: auto minmax(0, 1fr); }
-  .developer-hero-notice > a { grid-column: 2; justify-self: start; }
+  .developer-hero-actions { grid-column: 2; }
   .developer-section-heading { align-items: flex-start; flex-direction: column; }
   .developer-reference-links { grid-template-columns: minmax(0, 1fr); }
   .api-reference-auth-layout { grid-template-columns: minmax(0, 1fr); }
@@ -1188,6 +1196,7 @@ h1, h2, h3 { color: #14213a; letter-spacing: -.025em; }
 .developer-sandbox-denied h1 { margin: .35rem auto; color: #243858; font-size: 1.5rem; letter-spacing: -.04em; }
 .developer-sandbox-denied > p:not(.eyebrow) { max-width: 470px; margin: .5rem auto 1rem; color: #718099; font-size: .72rem; line-height: 1.6; }
 .developer-sandbox-denied .secondary-button { display: inline-flex; align-items: center; text-decoration: none; }
+.developer-signup-note { margin-top: .9rem; padding: .8rem .9rem; border: 1px solid #dce6f1; border-radius: .75rem; background: #f7f9fc; color: #62758f; font-size: .75rem; line-height: 1.6; }
 @media (max-width: 1000px) {
   .developer-sandbox-toolbar { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .developer-sandbox-toolbar-actions { grid-column: 1 / -1; justify-content: flex-end; }

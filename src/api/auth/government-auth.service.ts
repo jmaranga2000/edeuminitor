@@ -1,22 +1,19 @@
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
-import { ForbiddenException, UnauthorizedException } from "../../shared/http/errors";
+import { ConflictException, ForbiddenException, UnauthorizedException } from "../../shared/http/errors";
 import { GovernmentPrincipalSchema, type GovernmentPrincipal } from "../../shared/auth/index";
-import { AuditLogModel, GovernmentSessionModel, GovernmentUserModel, PendingMfaEnrollmentModel, consumeMongoRateLimit } from "../../shared/database/index";
+import { AuditLogModel, GovernmentSessionModel, GovernmentUserModel, consumeMongoRateLimit } from "../../shared/database/index";
 import { verifyPassword, hashPassword } from "./password";
-import { assertTotpEncryptionKeyConfigured, createTotpSecret, decryptTotpSecret, encryptTotpSecret, hashMfaSessionKey, totpProvisioningUri, verifyTotp } from "./totp";
 
 const IDLE_TTL_SECONDS = 30 * 60;
 const ABSOLUTE_TTL_SECONDS = 8 * 60 * 60;
-const MFA_ENROLLMENT_TTL_SECONDS = 10 * 60;
-const ADMIN_ROLES_REQUIRE_MFA = new Set(["NATIONAL_ADMIN", "INTEGRATION_ADMIN", "PLATFORM_ADMIN"]);
 
 type GovernmentSession = {
   userId: string;
   sessionVersion: number;
   csrfToken: string;
   createdAt: number;
-  mfaVerified: boolean;
+  mfaVerified?: boolean;
   mustChangePassword: boolean;
 };
 
@@ -26,7 +23,6 @@ type Account = {
   displayName: string;
   email: string | null;
   mustChangePassword: boolean;
-  mfaEnrolled: boolean;
 };
 
 export type ResolvedGovernmentSession = {
@@ -35,10 +31,7 @@ export type ResolvedGovernmentSession = {
   sessionId: string;
   displayName: string;
   email: string | null;
-  mfaVerified: boolean;
   mustChangePassword: boolean;
-  mfaSetupRequired: boolean;
-  mfaRequired: boolean;
   expiresAt: string;
 };
 
@@ -61,15 +54,11 @@ function requiredPositiveInteger(value: string | undefined, fallback: number): n
   return parsed;
 }
 
-function safeReturnTo(value: string | undefined): string {
+function safeReturnTo(value: string | undefined, fallback = "/schools"): string {
   if (!value || !value.startsWith("/") || value.startsWith("//") || value.includes("\\") || value.startsWith("/\\") || /[\r\n]/.test(value)) {
-    return "/schools";
+    return fallback;
   }
   return value;
-}
-
-function isAdminRole(roleCodes: readonly string[]): boolean {
-  return roleCodes.some((role) => ADMIN_ROLES_REQUIRE_MFA.has(role));
 }
 
 function normalizedEmail(email: string): string {
@@ -82,7 +71,6 @@ export class GovernmentAuthService {
   async login(
     emailInput: string,
     password: string,
-    totpCode: string | undefined,
     returnTo: string | undefined,
     requestIp: string,
     userAgent: string,
@@ -92,14 +80,13 @@ export class GovernmentAuthService {
     returnTo: string;
     expiresIn: number;
     mustChangePassword: boolean;
-    mfaSetupRequired: boolean;
   }> {
     const email = normalizedEmail(emailInput);
     await this.rateLimit("auth:login:ip:" + hash(requestIp), 30, 900);
     await this.rateLimit("auth:login:email:" + hash(email), 10, 900);
 
     const user = await GovernmentUserModel.findOne({ email })
-      .select("_id email displayName status roleCodes permissions geographyScopes authSessionVersion mustChangePassword mfaEnrolledAt +passwordHash +mfaSecretCiphertext")
+      .select("_id email displayName status roleCodes permissions geographyScopes authSessionVersion mustChangePassword +passwordHash")
       .lean().exec();
     const storedPasswordHash = typeof user?.passwordHash === "string" ? user.passwordHash : null;
     const passwordValid = await verifyPassword(password, storedPasswordHash);
@@ -121,43 +108,60 @@ export class GovernmentAuthService {
       throw new ForbiddenException("Platform administrators are not provisioned through the government portal.");
     }
 
-    const needsMfa = isAdminRole(account.principal.roleCodes);
-    const mfaEnrolled = account.mfaEnrolled;
-    let mfaVerified = false;
-    if (needsMfa && mfaEnrolled) {
-      const encryptedMfaSecret = typeof user.mfaSecretCiphertext === "string" ? user.mfaSecretCiphertext : null;
-      if (!totpCode || !encryptedMfaSecret) {
-        throw new UnauthorizedException("Enter the code from your authenticator app.");
-      }
-      let secret: string;
-      try {
-        secret = decryptTotpSecret(encryptedMfaSecret);
-      } catch {
-        throw new UnauthorizedException("The authenticator setup is unavailable. Contact an administrator.");
-      }
-      if (!verifyTotp(secret, totpCode)) {
-        await this.writeAudit(user._id, "auth.password.mfa", "government_user", user._id, "DENIED", { reason: "invalid_totp" }, requestIp, userAgent);
-        throw new UnauthorizedException("The authenticator code is incorrect.");
-      }
-      mfaVerified = true;
-    }
-
     const mustChangePassword = account.mustChangePassword;
-    const session = await this.createSession(user._id, account.sessionVersion, mfaVerified, mustChangePassword);
+    const session = await this.createSession(user._id, account.sessionVersion, mustChangePassword);
     await GovernmentUserModel.updateOne({ _id: user._id }, { $set: { lastAuthenticatedAt: new Date() } }).exec();
     await this.writeAudit(user._id, "auth.password.login", "government_user", user._id, "SUCCESS", {
       roles: account.principal.roleCodes,
-      mfaVerified,
       mustChangePassword,
     }, requestIp, userAgent);
 
     return {
       ...session,
-      returnTo: safeReturnTo(returnTo),
+      returnTo: safeReturnTo(returnTo, account.principal.roleCodes.includes("DEVELOPER") ? "/developers/sandbox" : "/schools"),
       expiresIn: this.idleTtl,
       mustChangePassword,
-      mfaSetupRequired: needsMfa && !mfaEnrolled,
     };
+  }
+
+  async registerDeveloper(emailInput: string, password: string, requestIp: string, userAgent: string) {
+    const email = normalizedEmail(emailInput);
+    await this.rateLimit("auth:developer-register:ip:" + hash(requestIp), 10, 900);
+    await this.rateLimit("auth:developer-register:email:" + hash(email), 3, 900);
+    if (await GovernmentUserModel.exists({ email })) {
+      throw new ConflictException("An account with this email already exists. Sign in instead.");
+    }
+
+    const passwordHash = await hashPassword(password);
+    const localPart = email.split("@")[0] ?? "developer";
+    const displayName = localPart.replace(/[._+-]+/g, " ").trim().replace(/\b\p{L}/gu, (letter) => letter.toUpperCase()) || "Developer";
+    const userId = randomUUID();
+    try {
+      await GovernmentUserModel.create({
+        _id: userId,
+        email,
+        passwordHash,
+        mustChangePassword: false,
+        passwordChangedAt: new Date(),
+        displayName,
+        status: "ACTIVE",
+        roleCodes: ["DEVELOPER"],
+        permissions: ["developers.sandbox"],
+        geographyScopes: [],
+        authSessionVersion: 1,
+        lastAuthenticatedAt: new Date(),
+      });
+    } catch (error: unknown) {
+      const code = typeof error === "object" && error !== null && "code" in error
+        ? (error as { code?: unknown }).code
+        : undefined;
+      if (code === 11000) throw new ConflictException("An account with this email already exists. Sign in instead.");
+      throw error;
+    }
+
+    await this.writeAudit(userId, "developer.account.register", "government_user", userId, "SUCCESS", { roles: ["DEVELOPER"] }, requestIp, userAgent);
+    const session = await this.createSession(userId, 1, false);
+    return { ...session, expiresIn: this.idleTtl };
   }
 
   async changePassword(
@@ -186,90 +190,8 @@ export class GovernmentAuthService {
     if (update.modifiedCount !== 1) throw new UnauthorizedException("Sign in again to continue.");
 
     await GovernmentSessionModel.deleteOne({ _id: current.key }).exec();
-    const mfaVerified = current.session.mfaVerified;
-    const created = await this.createSession(current.session.userId, newVersion, mfaVerified, false);
+    const created = await this.createSession(current.session.userId, newVersion, false);
     await this.writeAudit(current.session.userId, "auth.password.change", "government_user", current.session.userId, "SUCCESS", {}, requestIp, userAgent);
-    const refreshed = await this.resolveSession(created.sessionId);
-    return {
-      ...created,
-      expiresIn: this.idleTtl,
-      mfaSetupRequired: refreshed?.mfaSetupRequired ?? false,
-    };
-  }
-
-  async beginMfaEnrollment(sessionId: string | undefined) {
-    const current = await this.resolveSession(sessionId);
-    if (!current || current.mustChangePassword) throw new UnauthorizedException("Sign in to continue.");
-    if (!current.email) throw new ForbiddenException("An email address is required to configure an authenticator.");
-    assertTotpEncryptionKeyConfigured();
-    const account = await this.loadAccountById(current.principal.userId);
-    if (!account || account.mfaEnrolled) throw new ForbiddenException("An authenticator is already enrolled. Ask an administrator to reset MFA.");
-    const secret = createTotpSecret();
-    const key = this.mfaEnrollmentKey(current.sessionId);
-    await PendingMfaEnrollmentModel.findOneAndUpdate(
-      { _id: key },
-      { $set: { secretCiphertext: encryptTotpSecret(secret), expiresAt: new Date(Date.now() + MFA_ENROLLMENT_TTL_SECONDS * 1000) } },
-      { upsert: true },
-    ).exec();
-    return {
-      secret,
-      otpauthUri: totpProvisioningUri(secret, current.email),
-      expiresIn: MFA_ENROLLMENT_TTL_SECONDS,
-    };
-  }
-
-  async verifyMfaEnrollment(
-    sessionId: string | undefined,
-    code: string,
-    requestIp: string,
-    userAgent: string,
-  ) {
-    const current = await this.resolveSession(sessionId);
-    if (!current || current.mustChangePassword) throw new UnauthorizedException("Sign in to continue.");
-    const pendingKey = this.mfaEnrollmentKey(current.sessionId);
-    const pending = await PendingMfaEnrollmentModel.findOne({ _id: pendingKey, expiresAt: { $gt: new Date() } }).lean().exec();
-    if (!pending || typeof pending.secretCiphertext !== "string") {
-      await PendingMfaEnrollmentModel.deleteOne({ _id: pendingKey }).exec();
-      throw new UnauthorizedException("The authenticator setup expired. Start again.");
-    }
-    let secret: string;
-    try { secret = decryptTotpSecret(pending.secretCiphertext); }
-    catch { throw new UnauthorizedException("The authenticator setup is unavailable. Start again."); }
-    await this.rateLimit("auth:mfa-enrollment:" + hash(current.principal.userId), 10, 900);
-    if (!verifyTotp(secret, code)) throw new UnauthorizedException("The authenticator code is incorrect.");
-
-    const eligibleStatuses = ["ACTIVE", "INVITED"];
-    const latest = await GovernmentUserModel.findOne({
-      _id: current.principal.userId,
-      status: { $in: eligibleStatuses },
-    })
-      .select("authSessionVersion +mfaSecretCiphertext").lean().exec();
-    if (!latest || typeof latest.authSessionVersion !== "number") throw new UnauthorizedException("Sign in again to continue.");
-    if (typeof latest.mfaSecretCiphertext === "string") throw new ForbiddenException("An authenticator is already enrolled. Ask an administrator to reset MFA.");
-    const newVersion = latest.authSessionVersion + 1;
-    const update = await GovernmentUserModel.updateOne(
-      {
-        _id: current.principal.userId,
-        authSessionVersion: latest.authSessionVersion,
-        status: { $in: eligibleStatuses },
-        mfaSecretCiphertext: null,
-      },
-      {
-        $set: {
-          mfaSecretCiphertext: encryptTotpSecret(secret),
-          mfaEnrolledAt: new Date(),
-          status: "ACTIVE",
-        },
-        $inc: { authSessionVersion: 1 },
-      },
-    ).exec();
-    if (update.modifiedCount !== 1) throw new UnauthorizedException("Sign in again to continue.");
-
-    await PendingMfaEnrollmentModel.deleteOne({ _id: pendingKey }).exec();
-    const key = this.sessionKey(current.sessionId);
-    await GovernmentSessionModel.deleteOne({ _id: key }).exec();
-    const created = await this.createSession(current.principal.userId, newVersion, true, false);
-    await this.writeAudit(current.principal.userId, "auth.mfa.enroll", "government_user", current.principal.userId, "SUCCESS", {}, requestIp, userAgent);
     return { ...created, expiresIn: this.idleTtl };
   }
 
@@ -289,8 +211,6 @@ export class GovernmentAuthService {
       return null;
     }
     const mustChangePassword = session.mustChangePassword || account.mustChangePassword;
-    const mfaRequired = isAdminRole(account.principal.roleCodes) && !session.mfaVerified;
-    const mfaSetupRequired = isAdminRole(account.principal.roleCodes) && !account.mfaEnrolled;
     await GovernmentSessionModel.updateOne(
       { _id: key },
       { $set: { expiresAt: new Date(now + Math.min(this.idleTtl, remaining) * 1000) } },
@@ -301,10 +221,7 @@ export class GovernmentAuthService {
       sessionId: sessionId!,
       displayName: account.displayName,
       email: account.email,
-      mfaVerified: session.mfaVerified,
       mustChangePassword,
-      mfaSetupRequired,
-      mfaRequired,
       expiresAt: new Date(now + Math.min(this.idleTtl, remaining) * 1000).toISOString(),
     };
   }
@@ -332,11 +249,7 @@ export class GovernmentAuthService {
     return "auth:government-session:" + hash(sessionId);
   }
 
-  private mfaEnrollmentKey(sessionId: string): string {
-    return "auth:mfa-enrollment:" + hashMfaSessionKey(sessionId);
-  }
-
-  private async createSession(userId: string, sessionVersion: number, mfaVerified: boolean, mustChangePassword: boolean) {
+  private async createSession(userId: string, sessionVersion: number, mustChangePassword: boolean) {
     const csrfToken = randomBytes(32).toString("base64url");
     const sessionId = randomBytes(32).toString("base64url");
     const session: GovernmentSession = {
@@ -344,7 +257,6 @@ export class GovernmentAuthService {
       sessionVersion,
       csrfToken,
       createdAt: Date.now(),
-      mfaVerified,
       mustChangePassword,
     };
     await GovernmentSessionModel.create({
@@ -371,7 +283,7 @@ export class GovernmentAuthService {
       !Number.isSafeInteger(session.sessionVersion) ||
       typeof session.csrfToken !== "string" ||
       typeof session.createdAt !== "number" ||
-      typeof session.mfaVerified !== "boolean" ||
+      (session.mfaVerified !== undefined && typeof session.mfaVerified !== "boolean") ||
       typeof session.mustChangePassword !== "boolean"
     ) {
       await GovernmentSessionModel.deleteOne({ _id: key }).exec();
@@ -387,7 +299,7 @@ export class GovernmentAuthService {
 
   private async loadAccountById(userId: string): Promise<Account | null> {
     const user = await GovernmentUserModel.findOne({ _id: userId, status: { $in: ["ACTIVE", "INVITED"] } })
-      .select("_id email displayName status roleCodes permissions geographyScopes authSessionVersion mustChangePassword +mfaSecretCiphertext")
+      .select("_id email displayName status roleCodes permissions geographyScopes authSessionVersion mustChangePassword")
       .lean().exec();
     if (!user) return null;
     if (!Array.isArray(user.geographyScopes)) throw new Error("Stored government user scopes are invalid.");
@@ -424,7 +336,6 @@ export class GovernmentAuthService {
       displayName: user.displayName,
       email: user.email,
       mustChangePassword: user.mustChangePassword === true,
-      mfaEnrolled: typeof user.mfaSecretCiphertext === "string" && user.mfaSecretCiphertext.length > 0,
     };
   }
 
