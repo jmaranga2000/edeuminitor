@@ -36,6 +36,7 @@ export {
   AuditLogModel,
 } from "./models";
 export { ensureMongoIndexes } from "./mongo-indexes";
+export { SchoolRegistrationApplicationModel, PublicSupportRequestModel } from "./public-site-models";
 export { consumeMongoRateLimit } from "./auth-state";
 export { geographyScopeMongoFilter } from "./geography-scope";
 export { enqueueMongoOutboxEvent, type MongoOutboxEventInput } from "./outbox";

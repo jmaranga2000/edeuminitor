@@ -6,6 +6,8 @@ const dashboardItem = {
   id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
   schoolId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
   schoolName: "Example School",
+  schoolStatus: "ACTIVE",
+  schoolApprovalStatus: "APPROVED",
   systemCode: "SCHOOL_SYSTEM",
   status: "ACTIVE",
   scopes: ["attendance.write"],

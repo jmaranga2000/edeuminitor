@@ -33,6 +33,7 @@ import {
   WebhookDeliveryAttemptModel,
   SyncLogModel,
 } from "./models";
+import { SchoolRegistrationApplicationModel, PublicSupportRequestModel } from "./public-site-models";
 
 const models = [
   AcademicYearModel,
@@ -68,6 +69,8 @@ const models = [
   WardModel,
   WebhookEndpointModel,
   WebhookDeliveryAttemptModel,
+  SchoolRegistrationApplicationModel,
+  PublicSupportRequestModel,
 ];
 
 export async function ensureMongoIndexes(): Promise<void> {

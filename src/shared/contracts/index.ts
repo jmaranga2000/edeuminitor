@@ -28,3 +28,4 @@ export { CreateGovernmentUserSchema, UpdateGovernmentUserAccessSchema, type Crea
 export { MonitoringListQuerySchema, type MonitoringListQuery } from "./schemas/monitoring";
 
 export { SchoolProfileIngestionSchema, AttendanceIngestionSchema, StaffAttendanceIngestionSchema, EnrollmentIngestionSchema, StaffIngestionSchema, FeeStructureIngestionSchema, FinanceTransactionIngestionSchema, FinanceSummaryIngestionSchema, type SchoolProfileIngestion, type AttendanceIngestion, type StaffAttendanceIngestion, type EnrollmentIngestion, type StaffIngestion, type FeeStructureIngestion, type FinanceTransactionIngestion, type FinanceSummaryIngestion } from "./schemas/ingestion";
+export { PublicSchoolRegistrationSchema, PublicSupportRequestSchema, type PublicSchoolRegistration, type PublicSupportRequest } from "./schemas/public-site";
